@@ -52,6 +52,7 @@ interface OrderTracking {
   }
 }
 
+
 export default function OrderTrackingPage({ params }: { params: { id: string } }) {
   const [tracking, setTracking] = useState<OrderTracking | null>(null)
   const [loading, setLoading] = useState(true)
@@ -73,11 +74,7 @@ export default function OrderTrackingPage({ params }: { params: { id: string } }
         }
       } catch (error) {
         console.error("Error fetching tracking data:", error)
-        toast({
-          title: "Error",
-          description: "Failed to load tracking information. Please try again.",
-          variant: "destructive",
-        })
+        
       } finally {
         setLoading(false)
       }
@@ -114,7 +111,7 @@ export default function OrderTrackingPage({ params }: { params: { id: string } }
   if (loading) {
     return (
       <div className="min-h-screen bg-background">
-        <DashboardNavbar selectedLocation={selectedLocation} cartItemCount={0} onSearch={() => {}} />
+        <DashboardNavbar selectedLocation={selectedLocation} cartItemCount={0} />
         <div className="max-w-4xl mx-auto px-4 py-8">
           <div className="animate-pulse space-y-6">
             <Skeleton className="h-8 w-64" />
@@ -129,7 +126,7 @@ export default function OrderTrackingPage({ params }: { params: { id: string } }
   if (!tracking) {
     return (
       <div className="min-h-screen bg-background">
-        <DashboardNavbar selectedLocation={selectedLocation} cartItemCount={0} onSearch={() => {}} />
+        <DashboardNavbar selectedLocation={selectedLocation} cartItemCount={0}  />
         <div className="max-w-4xl mx-auto px-4 py-8">
           <Card>
             <CardContent className="text-center py-12">
@@ -146,7 +143,7 @@ export default function OrderTrackingPage({ params }: { params: { id: string } }
 
   return (
     <div className="min-h-screen bg-background">
-      <DashboardNavbar selectedLocation={selectedLocation} cartItemCount={0} onSearch={() => {}} />
+      <DashboardNavbar selectedLocation={selectedLocation} cartItemCount={0} />
 
       <div className="max-w-4xl mx-auto px-4 py-8">
         {/* Back Button */}

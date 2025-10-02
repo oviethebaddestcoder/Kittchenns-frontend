@@ -1,13 +1,11 @@
 "use client"
 
-import { useState, useEffect } from "react"
-import { useSession } from "next-auth/react"
+import { useState, useEffect } from "react" 
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { Separator } from "@/components/ui/separator"
-import { toast } from "@/components/ui/use-toast"
+import { Separator } from "@/components/ui/separator" 
 import {
   Copy,
   Share2,
@@ -25,8 +23,7 @@ import {
 } from "lucide-react"
 import { type ReferralStats, type ReferralActivity, REFERRAL_REWARDS } from "@/lib/referral-types"
 
-export default function ReferralsPage() {
-  const { data: session, status } = useSession()
+export default function ReferralsPage() { 
   const router = useRouter()
   const [referralCode, setReferralCode] = useState<string>("")
   const [stats, setStats] = useState<ReferralStats | null>(null)
@@ -76,11 +73,7 @@ export default function ReferralsPage() {
       }
     } catch (error) {
       console.error("Error fetching referral data:", error)
-      toast({
-        title: "Error",
-        description: "Failed to load referral data",
-        variant: "destructive",
-      })
+     
     } finally {
       setLoading(false)
     }
@@ -89,16 +82,9 @@ export default function ReferralsPage() {
   const copyReferralCode = async () => {
     try {
       await navigator.clipboard.writeText(referralCode)
-      toast({
-        title: "Copied!",
-        description: "Referral code copied to clipboard",
-      })
+      
     } catch (error) {
-      toast({
-        title: "Error",
-        description: "Failed to copy referral code",
-        variant: "destructive",
-      })
+      
     }
   }
 
@@ -119,17 +105,10 @@ export default function ReferralsPage() {
 
       if (data.success) {
         window.open(data.data.url, "_blank")
-        toast({
-          title: "Shared!",
-          description: `Referral shared via ${platform}`,
-        })
+      
       }
     } catch (error) {
-      toast({
-        title: "Error",
-        description: "Failed to share referral",
-        variant: "destructive",
-      })
+  
     }
   }
 

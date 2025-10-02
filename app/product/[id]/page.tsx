@@ -55,6 +55,7 @@ interface ProductResponse {
   relatedProducts: relatedProduct[]
 }
 
+
 export default function ProductDetailPage({ params }: { params: { id: string } }) {
   const [product, setProduct] = useState<Product | null>(null)
   const [relatedProducts, setrelatedProducts] = useState<relatedProduct[]>([])

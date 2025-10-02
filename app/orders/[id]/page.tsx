@@ -72,11 +72,11 @@ const statusConfig = {
   cancelled: { color: "bg-red-500", textColor: "text-red-700", bgColor: "bg-red-50", icon: XCircle },
 }
 
+ 
 export default function OrderDetailsPage({ params }: { params: { id: string } }) {
   const [order, setOrder] = useState<OrderDetails | null>(null)
   const [loading, setLoading] = useState(true)
-  const [selectedLocation] = useState("Yaba")
-  const { toast } = useToast()
+  const [selectedLocation] = useState("Yaba") 
   const router = useRouter()
 
   useEffect(() => {
@@ -93,11 +93,7 @@ export default function OrderDetailsPage({ params }: { params: { id: string } })
         }
       } catch (error) {
         console.error("Error fetching order details:", error)
-        toast({
-          title: "Error",
-          description: "Failed to load order details. Please try again.",
-          variant: "destructive",
-        })
+        
       } finally {
         setLoading(false)
       }
@@ -124,11 +120,7 @@ export default function OrderDetailsPage({ params }: { params: { id: string } })
     const isOrderWindowOpen = today === 0 || today === 1
 
     if (!isOrderWindowOpen) {
-      toast({
-        title: "Order Window Closed",
-        description: "Orders can only be placed on Sundays and Mondays.",
-        variant: "destructive",
-      })
+     
       return
     }
 
@@ -141,10 +133,6 @@ export default function OrderDetailsPage({ params }: { params: { id: string } })
 
     localStorage.setItem("quickmarket_cart", JSON.stringify(cartItems))
 
-    toast({
-      title: "Items Added to Cart",
-      description: `${order.items.length} items from order ${order.id} added to your cart.`,
-    })
 
     router.push("/cart")
   }
@@ -152,7 +140,7 @@ export default function OrderDetailsPage({ params }: { params: { id: string } })
   if (loading) {
     return (
       <div className="min-h-screen bg-background">
-        <DashboardNavbar selectedLocation={selectedLocation} cartItemCount={0} onSearch={() => {}} />
+        <DashboardNavbar selectedLocation={selectedLocation} cartItemCount={0}  />
         <div className="max-w-4xl mx-auto px-4 py-8">
           <div className="animate-pulse space-y-6">
             <Skeleton className="h-8 w-64" />
@@ -167,7 +155,7 @@ export default function OrderDetailsPage({ params }: { params: { id: string } })
   if (!order) {
     return (
       <div className="min-h-screen bg-background">
-        <DashboardNavbar selectedLocation={selectedLocation} cartItemCount={0} onSearch={() => {}} />
+        <DashboardNavbar selectedLocation={selectedLocation} cartItemCount={0}  />
         <div className="max-w-4xl mx-auto px-4 py-8">
           <Card>
             <CardContent className="text-center py-12">
@@ -188,7 +176,7 @@ export default function OrderDetailsPage({ params }: { params: { id: string } })
 
   return (
     <div className="min-h-screen bg-background">
-      <DashboardNavbar selectedLocation={selectedLocation} cartItemCount={0} onSearch={() => {}} />
+      <DashboardNavbar selectedLocation={selectedLocation} cartItemCount={0} />
 
       <div className="max-w-4xl mx-auto px-4 py-8">
         {/* Back Button */}
