@@ -6,7 +6,9 @@ import { Analytics } from "@vercel/analytics/next"
 import { Suspense } from "react"
 import ToasterWrapper  from "@/components/ToasterWrapper"
 import { FloatingChat } from "@/components/floating-chat"
+import { LocationProvider } from "@/context/use-location"
 import "./globals.css"
+import { GoogleAuthProvider } from "@/components/googleProvider"
 
 export const metadata: Metadata = {
   title: "Quick Market - Plan Ahead. Save Big. Eat Better.",
@@ -23,10 +25,14 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className={`font-sans ${GeistSans.variable} ${GeistMono.variable}`}>
-        <Suspense fallback={null}>{children}</Suspense>
-        <ToasterWrapper /> {/* ✅ Client-only wrapper */}
-        <FloatingChat />
-        <Analytics />
+        <GoogleAuthProvider>
+          <LocationProvider>
+            <Suspense fallback={null}>{children}</Suspense>
+            <ToasterWrapper />
+            <FloatingChat />
+            <Analytics />
+          </LocationProvider>
+        </GoogleAuthProvider>
       </body>
     </html>
   )

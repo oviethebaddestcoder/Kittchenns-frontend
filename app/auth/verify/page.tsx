@@ -31,7 +31,7 @@ export default function VerifyPage() {
           description: "Please login to your account again.",
         });
 
-      const response = await fetch(process.env.NEXT_PUBLIC_API_BASE_URL + "/api/auth/resend-verification", {
+      const response = await fetch(process.env.NEXT_PUBLIC_API_BASE_URL + "/auth/resend-verification", {
         method: "POST",
         headers: { "Content-Type": "application/json", 'authorization': `Bearer ${token}` },
       });

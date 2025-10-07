@@ -1,10 +1,7 @@
 "use client"
 
-import type React from "react"
-
 import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
-import Image from "next/image"
 import { DashboardNavbar } from "@/components/dashboard-navbar"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -24,32 +21,56 @@ import {
   CheckCircle,
   Truck,
   XCircle,
+  ShoppingCart,
 } from "lucide-react"
 
+// Your existing interfaces match the payload perfectly
 interface OrderItem {
-  productId: string
+  id: string
+  product_id: string
+  product_name: string
+  purchase_option_id: string | null
+  option_name: string | null
   quantity: number
-  product: {
-    id: string
-    name: string
-    pricePerKg: number
-    images: string[]
-    category: string
-  }
+  unit_price: number
+  grinding_fee: number
+  needs_grinding: boolean
+  subtotal: number
+  is_heavy: boolean
+  category_type: string | null
+  substitution_notes?: string | null
+  substituted_product_id?: string | null
 }
 
 interface Order {
   id: string
-  userId: string
-  items: OrderItem[]
+  order_number: string
+  user_id: string
+  subscription_id: string | null
+  grand_total: number
+  delivery_fee: number
+  packaging_fee: number
   status: "pending" | "confirmed" | "out_for_delivery" | "delivered" | "cancelled"
-  totalAmount: number
-  deliveryDate: string
-  deliveryPoint: string
-  createdAt: string
-  paymentStatus: "paid" | "pending" | "failed"
-  paymentMethod: string
-  deliveryType: "pickup" | "home"
+  delivery_date: string
+  delivery_location: string | null
+  delivery_point_id: string | null
+  delivery_address: string | null
+  delivery_notes: string | null
+  packaging_option_id: string | null
+  discount_code: string | null
+  payment_status: "paid" | "pending" | "failed"
+  payment_reference: string
+  payment_method: string
+  created_at: string
+  updated_at: string
+  order_items: OrderItem[]
+  order_type: string
+  phone_number: string | null
+  grinding_fee: number
+  logistics_fee: number
+  discount_amount: number
+  vat_amount: number
+  subtotal: number | null
 }
 
 const statusConfig = {
@@ -64,21 +85,16 @@ const filterTabs = [
   { key: "all", label: "All Orders" },
   { key: "pending", label: "Pending" },
   { key: "confirmed", label: "Confirmed" },
+  { key: "out_for_delivery", label: "Out for Delivery" },
   { key: "delivered", label: "Delivered" },
   { key: "cancelled", label: "Cancelled" },
 ]
 
-const dateRangeOptions = [
-  { key: "all", label: "All Time" },
-  { key: "week", label: "This Week" },
-  { key: "month", label: "This Month" },
-]
-
 export default function OrdersPage() {
   const [orders, setOrders] = useState<Order[]>([])
+  const [filteredOrders, setFilteredOrders] = useState<Order[]>([])
   const [loading, setLoading] = useState(true)
   const [selectedStatus, setSelectedStatus] = useState("all")
-  const [selectedDateRange, setSelectedDateRange] = useState("all")
   const [searchQuery, setSearchQuery] = useState("")
   const [selectedLocation] = useState("Yaba")
   const { toast } = useToast()
@@ -87,25 +103,55 @@ export default function OrdersPage() {
   const fetchOrders = async () => {
     try {
       setLoading(true)
-      const params = new URLSearchParams({
-        ...(selectedStatus !== "all" && { status: selectedStatus }),
-        ...(searchQuery && { search: searchQuery }),
-        ...(selectedDateRange !== "all" && { dateRange: selectedDateRange }),
+      console.log("📦 [Orders Page] Fetching orders from backend...")
+
+      const token = localStorage.getItem("auth_token")
+      if (!token) {
+        console.error("❌ [Orders Page] No auth token found")
+        toast({
+          title: "Authentication Required",
+          description: "Please login to view your orders",
+          variant: "destructive",
+        })
+        router.push("/login")
+        return
+      }
+
+      const url = `${process.env.NEXT_PUBLIC_API_BASE_URL}/orders/my-orders`
+      console.log("🌐 [Orders Page] Fetching from:", url)
+
+      const response = await fetch(url, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
       })
 
-      const response = await fetch(process.env.NEXT_PUBLIC_API_BASE_URL + `/api/dashboard/orders?${params}`)
+      console.log("📡 [Orders Page] Response status:", response.status)
+
+      if (!response.ok) {
+        const errorText = await response.text()
+        console.error("❌ [Orders Page] Error response:", errorText)
+        throw new Error(`Failed to fetch orders: ${response.status}`)
+      }
+
       const data = await response.json()
+      console.log("✅ [Orders Page] Orders data received:", data)
 
       if (data.success) {
-        setOrders(data.data)
+        const ordersData = data.data || []
+        setOrders(ordersData)
+        setFilteredOrders(ordersData)
+        console.log(`✅ [Orders Page] Loaded ${ordersData.length} orders`)
       } else {
-        throw new Error(data.error)
+        throw new Error(data.message || "Failed to fetch orders")
       }
-    } catch (error) {
-      console.error("Error fetching orders:", error)
+    } catch (error: any) {
+      console.error("❌ [Orders Page] Error fetching orders:", error)
       toast({
         title: "Error",
-        description: "Failed to load orders. Please try again.",
+        description: error.message || "Failed to load orders. Please try again.",
         variant: "destructive",
       })
     } finally {
@@ -115,14 +161,40 @@ export default function OrdersPage() {
 
   useEffect(() => {
     fetchOrders()
-  }, [selectedStatus, selectedDateRange, searchQuery])
+  }, [])
 
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault()
-    fetchOrders()
-  }
+  useEffect(() => {
+    let filtered = [...orders]
+
+    // Filter by status
+    if (selectedStatus !== "all") {
+      filtered = filtered.filter((order) => order.status === selectedStatus)
+    }
+
+    // Filter by search query
+    if (searchQuery.trim()) {
+      const query = searchQuery.toLowerCase()
+      filtered = filtered.filter(
+        (order) =>
+          order.order_number.toLowerCase().includes(query) ||
+          order.order_items.some((item) => 
+            item.product_name.toLowerCase().includes(query)
+          )
+      )
+    }
+
+    setFilteredOrders(filtered)
+  }, [selectedStatus, searchQuery, orders])
 
   const formatDate = (dateString: string) => {
+    return new Date(dateString).toLocaleDateString("en-US", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+    })
+  }
+
+  const formatDateTime = (dateString: string) => {
     return new Date(dateString).toLocaleDateString("en-US", {
       year: "numeric",
       month: "short",
@@ -136,35 +208,78 @@ export default function OrdersPage() {
     return items.reduce((total, item) => total + item.quantity, 0)
   }
 
-  const handleReorder = async (order: Order) => {
-    // Check if order window is open
-    const today = new Date().getDay()
-    const isOrderWindowOpen = today === 0 || today === 1 || today === 2 // Sunday = 0, Monday = 1, Tuesday = 2
+  const handleViewDetails = (orderId: string) => {
+    router.push(`/orders/${orderId}`)
+  }
 
-    if (!isOrderWindowOpen) {
+  const handleReorder = async (order: Order) => {
+    try {
+      const token = localStorage.getItem("auth_token")
+      if (!token) {
+        toast({
+          title: "Authentication Required",
+          description: "Please login to reorder",
+          variant: "destructive",
+        })
+        return
+      }
+
+      // Check if order window is open
+      const windowResponse = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/orders/window/status`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      
+      if (windowResponse.ok) {
+        const windowData = await windowResponse.json()
+        if (!windowData.data?.is_order_window_open) {
+          toast({
+            title: "Order Window Closed",
+            description: "Orders can only be placed on specific days.",
+            variant: "destructive",
+          })
+          return
+        }
+      }
+
+      // Add items to cart
+      let addedItems = 0
+      for (const item of order.order_items) {
+        const cartResponse = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/orders/cart/add`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            product_id: item.product_id,
+            purchase_option_id: item.purchase_option_id,
+            quantity: item.quantity,
+            needs_grinding: item.needs_grinding,
+          }),
+        })
+
+        if (cartResponse.ok) {
+          addedItems++
+        }
+      }
+
+      if (addedItems > 0) {
+        toast({
+          title: "Items Added to Cart",
+          description: `${addedItems} items from order ${order.order_number} added to your cart.`,
+        })
+        router.push("/cart")
+      } else {
+        throw new Error("No items could be added to cart")
+      }
+    } catch (error) {
+      console.error("Error reordering:", error)
       toast({
-        title: "Order Window Closed",
-        description: "Orders can only be placed on Sundays, Mondays, and Tuesdays.",
+        title: "Reorder Failed",
+        description: "Failed to add items to cart. Please try again.",
         variant: "destructive",
       })
-      return
     }
-
-    // Add items to cart and redirect
-    const cartItems = order.items.map((item) => ({
-      productId: item.productId,
-      quantity: item.quantity,
-      product: item.product,
-    }))
-
-    localStorage.setItem("quickmarket_cart", JSON.stringify(cartItems))
-
-    toast({
-      title: "Items Added to Cart",
-      description: `${order.items.length} items from order ${order.id} added to your cart.`,
-    })
-
-    router.push("/cart")
   }
 
   return (
@@ -172,15 +287,12 @@ export default function OrdersPage() {
       <DashboardNavbar selectedLocation={selectedLocation} cartItemCount={0} onSearch={() => {}} />
 
       <div className="max-w-6xl mx-auto px-4 py-8">
-        {/* Page Header */}
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-foreground mb-2">My Orders</h1>
           <p className="text-muted-foreground">Track and manage your Quick Market orders</p>
         </div>
 
-        {/* Filters and Search */}
         <div className="mb-8 space-y-4">
-          {/* Status Filter Tabs */}
           <div className="flex space-x-2 overflow-x-auto pb-2">
             {filterTabs.map((tab) => (
               <Button
@@ -195,41 +307,21 @@ export default function OrdersPage() {
             ))}
           </div>
 
-          {/* Search and Date Range */}
-          <div className="flex flex-col sm:flex-row gap-4">
-            <form onSubmit={handleSearch} className="flex-1">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  type="text"
-                  placeholder="Search by order ID or product name..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-10"
-                />
-              </div>
-            </form>
-
-            <div className="flex space-x-2">
-              {dateRangeOptions.map((option) => (
-                <Button
-                  key={option.key}
-                  variant={selectedDateRange === option.key ? "default" : "outline"}
-                  onClick={() => setSelectedDateRange(option.key)}
-                  size="sm"
-                  className="whitespace-nowrap"
-                >
-                  {option.label}
-                </Button>
-              ))}
-            </div>
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input
+              type="text"
+              placeholder="Search by order number or product name..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-10"
+            />
           </div>
         </div>
 
-        {/* Orders List */}
         {loading ? (
           <div className="space-y-4">
-            {Array.from({ length: 5 }).map((_, i) => (
+            {Array.from({ length: 3 }).map((_, i) => (
               <Card key={i}>
                 <CardContent className="p-6">
                   <div className="flex justify-between items-start mb-4">
@@ -240,44 +332,47 @@ export default function OrdersPage() {
                     <Skeleton className="h-6 w-20" />
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                    <Skeleton className="h-4 w-full" />
-                    <Skeleton className="h-4 w-full" />
-                    <Skeleton className="h-4 w-full" />
-                    <Skeleton className="h-4 w-full" />
+                    {Array.from({ length: 4 }).map((_, j) => (
+                      <Skeleton key={j} className="h-4 w-full" />
+                    ))}
                   </div>
                 </CardContent>
               </Card>
             ))}
           </div>
-        ) : orders.length > 0 ? (
+        ) : filteredOrders.length > 0 ? (
           <div className="space-y-4">
-            {orders.map((order) => {
-              const StatusIcon = statusConfig[order.status].icon
+            {filteredOrders.map((order) => {
+              const StatusIcon = statusConfig[order.status]?.icon || Clock
               return (
-                <Card key={order.id} className="hover:shadow-md transition-shadow">
+                <Card 
+                  key={order.id} 
+                  className="hover:shadow-md transition-shadow cursor-pointer"
+                  onClick={() => handleViewDetails(order.id)}
+                >
                   <CardContent className="p-6">
-                    {/* Order Header */}
                     <div className="flex justify-between items-start mb-4">
                       <div>
-                        <h3 className="font-semibold text-lg">{order.id}</h3>
-                        <p className="text-sm text-muted-foreground">Placed on {formatDate(order.createdAt)}</p>
+                        <h3 className="font-semibold text-lg">{order.order_number}</h3>
+                        <p className="text-sm text-muted-foreground">
+                          Placed on {formatDateTime(order.created_at)}
+                        </p>
                       </div>
-                      <div className="flex items-center space-x-2">
-                        <Badge className={`${statusConfig[order.status].color} text-white`}>
-                          <StatusIcon className="h-3 w-3 mr-1" />
-                          {order.status.replace("_", " ").toUpperCase()}
-                        </Badge>
-                      </div>
+                      <Badge className={`${statusConfig[order.status]?.color || 'bg-gray-500'} text-white`}>
+                        <StatusIcon className="h-3 w-3 mr-1" />
+                        {order.status.replace(/_/g, " ").toUpperCase()}
+                      </Badge>
                     </div>
 
-                    {/* Order Details Grid */}
                     <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
                       <div className="flex items-center space-x-2">
                         <Package className="h-4 w-4 text-muted-foreground" />
                         <div>
-                          <p className="text-sm font-medium">{getItemCount(order.items)} items</p>
+                          <p className="text-sm font-medium">
+                            {getItemCount(order.order_items)} items
+                          </p>
                           <p className="text-xs text-muted-foreground">
-                            {order.items.length} product{order.items.length !== 1 ? "s" : ""}
+                            {order.order_items.length} product{order.order_items.length !== 1 ? "s" : ""}
                           </p>
                         </div>
                       </div>
@@ -285,7 +380,7 @@ export default function OrdersPage() {
                       <div className="flex items-center space-x-2">
                         <Calendar className="h-4 w-4 text-muted-foreground" />
                         <div>
-                          <p className="text-sm font-medium">{new Date(order.deliveryDate).toLocaleDateString()}</p>
+                          <p className="text-sm font-medium">{formatDate(order.delivery_date)}</p>
                           <p className="text-xs text-muted-foreground">Delivery date</p>
                         </div>
                       </div>
@@ -294,12 +389,14 @@ export default function OrdersPage() {
                         <MapPin className="h-4 w-4 text-muted-foreground" />
                         <div>
                           <p className="text-sm font-medium">
-                            {order.deliveryType === "pickup" ? "Pickup" : "Home Delivery"}
+                            {order.delivery_location || 'Not specified'}
                           </p>
                           <p className="text-xs text-muted-foreground">
-                            {order.deliveryPoint.length > 30
-                              ? `${order.deliveryPoint.substring(0, 30)}...`
-                              : order.deliveryPoint}
+                            {order.delivery_address
+                              ? order.delivery_address.length > 30
+                                ? `${order.delivery_address.substring(0, 30)}...`
+                                : order.delivery_address
+                              : "Pickup"}
                           </p>
                         </div>
                       </div>
@@ -307,66 +404,62 @@ export default function OrdersPage() {
                       <div className="flex items-center space-x-2">
                         <CreditCard className="h-4 w-4 text-muted-foreground" />
                         <div>
-                          <p className="text-sm font-medium">₦{order.totalAmount.toLocaleString()}</p>
-                          <p className="text-xs text-muted-foreground">
-                            {order.paymentStatus === "paid"
-                              ? "Paid"
-                              : order.paymentStatus === "pending"
-                                ? "Payment Pending"
-                                : "Payment Failed"}
+                          <p className="text-sm font-medium">₦{order.grand_total.toLocaleString()}</p>
+                          <p className="text-xs text-muted-foreground capitalize">
+                            {order.payment_status}
                           </p>
                         </div>
                       </div>
                     </div>
 
-                    {/* Product Preview */}
-                    <div className="flex items-center space-x-3 mb-4 p-3 bg-gray-50 rounded-lg">
-                      <div className="flex -space-x-2">
-                        {order.items.slice(0, 3).map((item, index) => (
-                          <div
-                            key={index}
-                            className="relative w-8 h-8 rounded-full overflow-hidden border-2 border-white"
-                          >
-                            <Image
-                              src={item.product.images[0] || "/placeholder.svg"}
-                              alt={item.product.name}
-                              fill
-                              className="object-cover"
-                            />
-                          </div>
+                    <div className="mb-4 p-3 bg-gray-50 rounded-lg">
+                      <p className="text-sm font-medium mb-2">Order Items:</p>
+                      <div className="space-y-1">
+                        {order.order_items.slice(0, 3).map((item, index) => (
+                          <p key={item.id} className="text-sm text-gray-600">
+                            • {item.product_name} 
+                            {item.option_name && ` (${item.option_name})`} 
+                            × {item.quantity}
+                            {item.needs_grinding && " - Ground"}
+                          </p>
                         ))}
-                        {order.items.length > 3 && (
-                          <div className="w-8 h-8 rounded-full bg-gray-200 border-2 border-white flex items-center justify-center">
-                            <span className="text-xs font-medium">+{order.items.length - 3}</span>
-                          </div>
+                        {order.order_items.length > 3 && (
+                          <p className="text-sm text-gray-500">
+                            +{order.order_items.length - 3} more items
+                          </p>
                         )}
-                      </div>
-                      <div className="flex-1">
-                        <p className="text-sm font-medium">
-                          {order.items[0].product.name}
-                          {order.items.length > 1 &&
-                            ` and ${order.items.length - 1} more item${order.items.length > 2 ? "s" : ""}`}
-                        </p>
+                        {order.order_items.length === 0 && (
+                          <p className="text-sm text-gray-500">No items in this order</p>
+                        )}
                       </div>
                     </div>
 
-                    {/* Action Buttons */}
                     <div className="flex justify-between items-center">
-                      <Button variant="outline" size="sm" onClick={() => router.push(`/orders/${order.id}`)}>
+                      <Button 
+                        variant="outline" 
+                        size="sm" 
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          handleViewDetails(order.id)
+                        }}
+                      >
                         <Eye className="h-4 w-4 mr-2" />
                         View Details
                       </Button>
 
-                      <div className="flex space-x-2">
-                        {order.status === "delivered" && (
-                          <Button variant="outline" size="sm" onClick={() => handleReorder(order)}>
-                            <RefreshCw className="h-4 w-4 mr-2" />
-                            Reorder
-                          </Button>
-                        )}
-
-                        {order.paymentStatus === "failed" && <Button size="sm">Retry Payment</Button>}
-                      </div>
+                      {order.status === "delivered" && (
+                        <Button 
+                          variant="outline" 
+                          size="sm" 
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            handleReorder(order)
+                          }}
+                        >
+                          <RefreshCw className="h-4 w-4 mr-2" />
+                          Reorder
+                        </Button>
+                      )}
                     </div>
                   </CardContent>
                 </Card>
@@ -376,14 +469,16 @@ export default function OrdersPage() {
         ) : (
           <Card>
             <CardContent className="text-center py-12">
-              <Package className="h-16 w-16 mx-auto text-muted-foreground mb-4" />
+              <ShoppingCart className="h-16 w-16 mx-auto text-muted-foreground mb-4" />
               <h2 className="text-xl font-semibold mb-2">No orders found</h2>
               <p className="text-muted-foreground mb-6">
-                {searchQuery || selectedStatus !== "all" || selectedDateRange !== "all"
+                {searchQuery || selectedStatus !== "all"
                   ? "Try adjusting your filters or search terms"
-                  : "You haven't placed any orders yet. Start shopping to see your orders here!"}
+                  : "You haven't placed any orders yet. Start shopping!"}
               </p>
-              <Button onClick={() => router.push("/dashboard")}>Start Shopping</Button>
+              <Button onClick={() => router.push("/dashboard")}>
+                Start Shopping
+              </Button>
             </CardContent>
           </Card>
         )}

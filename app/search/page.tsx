@@ -13,14 +13,10 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useToast } from "@/hooks/use-toast"
 import { ToastContainer } from "@/components/ui/toast"
-import type { Product } from "@/lib/search-types"
-import { Search, Filter, X, TrendingUp, SlidersHorizontal, Grid3X3, List } from "lucide-react"
-
-interface CartItem {
-  productId: string
-  quantity: number
-  product: Product
-}
+import { Search, Filter, X, SlidersHorizontal, Grid3X3, List } from "lucide-react"
+import { productsApi } from "@/lib/products"
+import { ordersApi } from "@/lib/orders"
+import type { Product } from "@/lib/types"
 
 interface Category {
   name: string
@@ -44,7 +40,7 @@ export default function SearchPage() {
   const [categories, setCategories] = useState<Category[]>([])
   const [loading, setLoading] = useState(true)
   const [categoriesLoading, setCategoriesLoading] = useState(true)
-  const [cart, setCart] = useState<CartItem[]>([])
+  const [cartItemCount, setCartItemCount] = useState(0)
   const [showFilters, setShowFilters] = useState(false)
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid")
 
@@ -57,19 +53,26 @@ export default function SearchPage() {
   const query = searchParams.get("search") || ""
   const selectedLocation = "Yaba"
 
-  // Check if order window is open
-  const isOrderWindowOpen = () => {
-    const today = new Date().getDay()
-    return today === 0 || today === 1 || today === 2
-  }
+  const [orderWindowOpen, setOrderWindowOpen] = useState(false)
 
-  const orderWindowOpen = isOrderWindowOpen()
+  useEffect(() => {
+    const fetchOrderWindow = async () => {
+      try {
+        const response = await ordersApi.getOrderWindowStatus()
+        if (response.success) {
+          setOrderWindowOpen(response.data.isOpen)
+        }
+      } catch (error) {
+        console.error("Error fetching order window:", error)
+      }
+    }
+    fetchOrderWindow()
+  }, [])
 
-  // Fetch categories
   const fetchCategories = async () => {
     try {
       setCategoriesLoading(true)
-      const response = await fetch(process.env.NEXT_PUBLIC_API_BASE_URL + '/api/categories')
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/products/categories`)
       const data = await response.json()
 
       if (data.success) {
@@ -89,52 +92,54 @@ export default function SearchPage() {
     }
   }
 
-  // Fetch products based on filters
   const fetchProducts = useCallback(async () => {
     try {
       setLoading(true)
 
-      const params = new URLSearchParams({
-        ...(query && { search: query }),
-        ...(selectedCategory && { category: selectedCategory }),
-        ...(selectedAvailability && { availability: selectedAvailability }),
-        page: "1",
-        limit: "50"
-      })
+      let result
 
-      const response = await fetch(process.env.NEXT_PUBLIC_API_BASE_URL + `/api/products?${params}`)
-      const data = await response.json()
+      // If there's a search query, use the search endpoint
+      if (query) {
+        result = await productsApi.search(query, 50)
+      } else {
+        // Otherwise get all products with filters
+        result = await productsApi.getAll({
+          page: 1,
+          limit: 50,
+          category: selectedCategory || undefined,
+          availability: selectedAvailability as any,
+        })
+      }
 
-      if (data.success) {
-        setProducts(data.products)
-        
-        // Sort products based on selected sort option
-        let sortedProducts = [...data.products]
+      if (result.success) {
+        let filteredProducts = result.data
+
+        // Apply client-side sorting
         switch (sortBy) {
           case "price_asc":
-            sortedProducts.sort((a, b) => parseFloat(a.base_price) - parseFloat(b.base_price))
+            filteredProducts.sort((a, b) => Number.parseFloat(a.base_price) - Number.parseFloat(b.base_price))
             break
           case "price_desc":
-            sortedProducts.sort((a, b) => parseFloat(b.base_price) - parseFloat(a.base_price))
+            filteredProducts.sort((a, b) => Number.parseFloat(b.base_price) - Number.parseFloat(a.base_price))
             break
           case "stock":
-            sortedProducts.sort((a, b) => b.stock_quantity - a.stock_quantity)
+            filteredProducts.sort((a, b) => b.stock_quantity - a.stock_quantity)
             break
           case "name":
           default:
-            sortedProducts.sort((a, b) => a.name.localeCompare(b.name))
+            filteredProducts.sort((a, b) => a.name.localeCompare(b.name))
             break
         }
-        
-        // Filter by price range
-        sortedProducts = sortedProducts.filter(product => {
-          const price = parseFloat(product.base_price)
+
+        // Apply price range filter
+        filteredProducts = filteredProducts.filter((product) => {
+          const price = Number.parseFloat(product.base_price)
           return price >= priceRange[0] && price <= priceRange[1]
         })
-        
-        setProducts(sortedProducts)
+
+        setProducts(filteredProducts)
       } else {
-        throw new Error(data.error)
+        throw new Error(result.error)
       }
     } catch (error) {
       console.error("Error fetching products:", error)
@@ -155,30 +160,63 @@ export default function SearchPage() {
     loadData()
   }, [fetchProducts])
 
-  const handleAddToCart = (productId: string, quantity: number) => {
+  useEffect(() => {
+    const fetchCartCount = async () => {
+      try {
+        const response = await ordersApi.getCart()
+        if (response.success && response.data.items) {
+          const count = response.data.items.reduce((total: number, item: any) => total + item.quantity, 0)
+          setCartItemCount(count)
+        }
+      } catch (error) {
+        console.error("Error fetching cart:", error)
+      }
+    }
+    fetchCartCount()
+  }, [])
+
+  const handleAddToCart = async (productId: string, quantity: number) => {
     const product = products.find((p) => p.id === productId)
     if (!product) return
 
-    setCart((prevCart) => {
-      const existingItem = prevCart.find((item) => item.productId === productId)
-      let newCart
-      if (existingItem) {
-        newCart = prevCart.map((item) =>
-          item.productId === productId ? { ...item, quantity: item.quantity + quantity } : item
-        )
-      } else {
-        newCart = [...prevCart, { productId, quantity, product }]
+    try {
+      // Get the first available pen size for the product
+      const penSizesResponse = await productsApi.getPenSizes(productId)
+      if (!penSizesResponse.success || !penSizesResponse.data.length) {
+        addToast({
+          title: "Error",
+          description: "No pen sizes available for this product.",
+          type: "error",
+        })
+        return
       }
 
-      // Save to localStorage
-      localStorage.setItem("quickmarket_cart", JSON.stringify(newCart))
-      return newCart
-    })
+      const firstPenSize = penSizesResponse.data[0]
 
-    addToast({
-      title: "Added to cart",
-      description: `${quantity} of ${product.name} added to your cart.`,
-    })
+      const response = await ordersApi.addToCart({
+        product_id: productId,
+        pen_size_id: firstPenSize.id,
+        quantity,
+        needs_grinding: false,
+      })
+
+      if (response.success) {
+        setCartItemCount((prev) => prev + quantity)
+        addToast({
+          title: "Added to cart",
+          description: `${quantity} of ${product.name} added to your cart.`,
+        })
+      } else {
+        throw new Error(response.error)
+      }
+    } catch (error: any) {
+      console.error("Error adding to cart:", error)
+      addToast({
+        title: "Error",
+        description: error.message || "Failed to add item to cart.",
+        type: "error",
+      })
+    }
   }
 
   const handleSearch = (newQuery: string) => {
@@ -196,31 +234,12 @@ export default function SearchPage() {
     setSortBy("name")
   }
 
-  const getTotalCartItems = () => {
-    return cart.reduce((total, item) => total + item.quantity, 0)
-  }
-
   const hasActiveFilters = selectedCategory || selectedAvailability || priceRange[0] > 0 || priceRange[1] < 10000
-
-  // Load cart from localStorage on mount
-  useEffect(() => {
-    const savedCart = localStorage.getItem("quickmarket_cart")
-    if (savedCart) {
-      try {
-        setCart(JSON.parse(savedCart))
-      } catch (error) {
-        console.error("Error parsing cart:", error)
-      }
-    }
-  }, [])
 
   return (
     <div className="min-h-screen bg-background">
       {/* Navigation */}
-      <DashboardNavbar
-        selectedLocation={selectedLocation}
-        cartItemCount={getTotalCartItems()}
-      />
+      <DashboardNavbar selectedLocation={selectedLocation} cartItemCount={cartItemCount} />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
         {/* Search Header */}
@@ -407,7 +426,7 @@ export default function SearchPage() {
               <div
                 className={viewMode === "grid" ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6" : "space-y-4"}
               >
-                {products.map((product:any) => (
+                {products.map((product: any) => (
                   <ProductCard
                     key={product.id}
                     product={product}

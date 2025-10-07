@@ -43,20 +43,34 @@ export default function ForgotPasswordPage() {
     setIsLoading(true)
 
     try {
-      // Simulate API call
-      await new Promise((resolve) => setTimeout(resolve, 2000))
+      const response = await fetch('https://a60f84467a9c.ngrok-free.app/api/auth/forgot-password', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          email: formData.email,
+        }),
+      })
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(data.message || 'Failed to send reset email')
+      }
 
       setEmailSent(true)
       addToast({
         type: "success",
         title: "Reset link sent!",
-        description: "Check your email for password reset instructions.",
+        description: data.message || "Check your email for password reset instructions.",
       })
     } catch (error) {
+      console.error('Forgot password error:', error)
       addToast({
         type: "error",
         title: "Failed to send reset link",
-        description: "Something went wrong. Please try again.",
+        description: error instanceof Error ? error.message : "Something went wrong. Please try again.",
       })
     } finally {
       setIsLoading(false)
@@ -81,7 +95,7 @@ export default function ForgotPasswordPage() {
             <CardContent className="pt-6">
               <div className="text-center space-y-4">
                 <p className="text-sm text-muted-foreground">
-                  Click the link in your email to reset your password. The link will expire in 24 hours.
+                  Click the link in your email to reset your password. The link will expire in 1 hour for security.
                 </p>
                 <div className="text-xs text-muted-foreground">
                   Don't forget to check your spam or junk folder if you don't see the email.
@@ -132,6 +146,7 @@ export default function ForgotPasswordPage() {
                   onChange={(e) => handleInputChange("email", e.target.value)}
                   className={errors.email ? "border-destructive" : ""}
                   aria-describedby={errors.email ? "email-error" : undefined}
+                  disabled={isLoading}
                 />
                 {errors.email && (
                   <p id="email-error" className="text-sm text-destructive">
@@ -141,7 +156,14 @@ export default function ForgotPasswordPage() {
               </div>
 
               <Button type="submit" className="w-full" disabled={isLoading}>
-                {isLoading ? "Sending reset link..." : "Send reset link"}
+                {isLoading ? (
+                  <>
+                    <div className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent mr-2" />
+                    Sending reset link...
+                  </>
+                ) : (
+                  "Send reset link"
+                )}
               </Button>
             </form>
 

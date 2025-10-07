@@ -1,112 +1,132 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useCallback, useMemo } from "react"
 import { useRouter } from "next/navigation"
 import { DashboardNavbar } from "@/components/dashboard-navbar"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
-import { Textarea } from "@/components/ui/textarea"
 import { Separator } from "@/components/ui/separator"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Switch } from "@/components/ui/switch"
 import { useToast } from "@/hooks/use-toast"
-import { User, MapPin, Clock, Tag, Package, CreditCard, Truck, Home, RefreshCw } from "lucide-react"
+import { Package, CreditCard, MapPin, Home, Clock, Gift, Sparkles, AlertCircle, TrendingDown, Phone } from "lucide-react"
+import { ToastContainer } from "@/components/ui/toast"
+import { ordersApi } from "@/lib/orders"
 
 interface CartItem {
-  productId: string
+  id: string
+  product_id: string
+  product_name: string
+  pen_size_id: string
+  pen_size_name: string
   quantity: number
-  product: {
-    id: string
-    name: string
-    pricePerKg: number
-    images: string[]
-    category: string
-  }
+  unit_price: number
+  grinding_fee: number
+  needs_grinding: boolean
+  subtotal: number
+  is_heavy: boolean
 }
 
-interface ContactInfo {
+interface DeliveryLocation {
+  id: string
   name: string
-  phone: string
-  email: string
+  slug: string
+  subscription_price: number
+  delivery_fee_heavy: number
+  delivery_fee_light: number
+  is_active: boolean
+  delivery_points_count: number
 }
 
-interface DeliverySchedule {
-  date: string
-  timeSlot: string
-  specialInstructions: string
-}
-
-interface CouponInfo {
-  code: string
-  discount: number
-  applied: boolean
-}
-
-interface PickupPoint {
+interface DeliveryPoint {
   id: string
   name: string
   address: string
+  location: string
+  contact_phone?: string
+  contact_name?: string
+  landmark?: string
+  operating_hours?: string
+}
+
+interface PackagingOption {
+  id: string
+  name: string
+  description: string
   fee: number
+  active: boolean
 }
 
-interface DeliveryInfo {
-  type: "pickup" | "home"
-  pickupPointId?: string
-  homeAddress?: string
-  specialInstructions?: string
-}
-
-interface SubscriptionInfo {
-  enabled: boolean
-  frequency: "weekly" | "biweekly" | "monthly"
-  discount: number
+interface OrderTotals {
+  subtotal: number
+  grinding_fee: number
+  packaging_fee: number
+  logistics_fee: number
+  discount_amount: number
+  vat_amount: number
+  grand_total: number
+  uses_subscription: boolean
+  has_subscription: boolean
+  available_slots: number
+  slots_to_use: number
+  subscription_id: string | null
+  subscription_savings: number
 }
 
 export default function CheckoutPage() {
   const [cart, setCart] = useState<CartItem[]>([])
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
-  const [selectedLocation] = useState("Yaba")
-  const [pickupPoints, setPickupPoints] = useState<PickupPoint[]>([])
-  const [loadingPickupPoints, setLoadingPickupPoints] = useState(false)
+  
+  // Location & Delivery
+  const [deliveryLocations, setDeliveryLocations] = useState<DeliveryLocation[]>([])
+  const [selectedLocation, setSelectedLocation] = useState("")
+  const [allDeliveryPoints, setAllDeliveryPoints] = useState<DeliveryPoint[]>([])
+  const [loadingDeliveryPoints, setLoadingDeliveryPoints] = useState(false)
+  
+  // Packaging & Discount
+  const [packagingOptions, setPackagingOptions] = useState<PackagingOption[]>([])
+  const [loadingPackaging, setLoadingPackaging] = useState(false)
+  const [selectedPackaging, setSelectedPackaging] = useState("")
+  const [discountCode, setDiscountCode] = useState("")
+  const [discountApplied, setDiscountApplied] = useState(false)
+  const [validatingDiscount, setValidatingDiscount] = useState(false)
+  
+  // Order Totals
+  const [orderTotals, setOrderTotals] = useState<OrderTotals | null>(null)
+  const [calculatingTotals, setCalculatingTotals] = useState(false)
+  
+  // Subscription Toggle
+  const [useSubscription, setUseSubscription] = useState(true)
 
-  const [deliveryInfo, setDeliveryInfo] = useState<DeliveryInfo>({
-    type: "home",
-    homeAddress: "123 Main Street, Yaba, Lagos",
-    specialInstructions: "",
-  })
+  // Form State
+  const [phoneNumber, setPhoneNumber] = useState("")
+  const [deliveryType, setDeliveryType] = useState<"home">("home")
+  const [homeAddress, setHomeAddress] = useState("")
+  const [specialInstructions, setSpecialInstructions] = useState("")
+  const [deliveryDate, setDeliveryDate] = useState("")
+  const [timeSlot, setTimeSlot] = useState("")
 
-  const [contactInfo, setContactInfo] = useState<ContactInfo>({
-    name: "John Doe",
-    phone: "+234 801 234 5678",
-    email: "john.doe@example.com",
-  })
-
-  const [deliverySchedule, setDeliverySchedule] = useState<DeliverySchedule>({
-    date: "",
-    timeSlot: "",
-    specialInstructions: "",
-  })
-
-  const [subscription, setSubscription] = useState<SubscriptionInfo>({
-    enabled: false,
-    frequency: "weekly",
-    discount: 0,
-  })
-
-  const [coupon, setCoupon] = useState<CouponInfo>({
-    code: "",
-    discount: 0,
-    applied: false,
-  })
-
-  const { toast } = useToast()
+  const { addToast, toasts, removeToast } = useToast()
   const router = useRouter()
 
-  const getDeliveryDates = () => {
+  // Memoize filtered delivery points
+  const filteredDeliveryPoints = useMemo(() => {
+    if (!selectedLocation) return []
+    return allDeliveryPoints.filter(
+      point => point.location.toLowerCase() === selectedLocation.toLowerCase()
+    )
+  }, [selectedLocation, allDeliveryPoints])
+
+  // Check if pickup is available
+  const isPickupAvailable = filteredDeliveryPoints.length > 0
+
+  // Get available delivery dates (Thu-Sat)
+  const deliveryDates = useMemo(() => {
     const dates = []
     const today = new Date()
 
@@ -116,7 +136,6 @@ export default function CheckoutPage() {
       const dayOfWeek = date.getDay()
 
       if (dayOfWeek === 4 || dayOfWeek === 5 || dayOfWeek === 6) {
-        // Thu, Fri, Sat
         const dayName = date.toLocaleDateString("en-US", { weekday: "long" })
         const dateStr = date.toLocaleDateString("en-US", { month: "short", day: "numeric" })
         dates.push({
@@ -129,9 +148,7 @@ export default function CheckoutPage() {
     }
 
     return dates
-  }
-
-  const deliveryDates = getDeliveryDates()
+  }, [])
 
   const timeSlots = [
     { value: "morning", label: "Morning (9:00 AM - 12:00 PM)" },
@@ -139,223 +156,288 @@ export default function CheckoutPage() {
     { value: "evening", label: "Evening (4:00 PM - 7:00 PM)" },
   ]
 
-  const fetchPickupPoints = async () => {
+  // Fetch delivery locations
+  const fetchDeliveryLocations = useCallback(async () => {
     try {
-      setLoadingPickupPoints(true)
-      const locationKey = selectedLocation.toLowerCase().replace(/\s+/g, "-")
-      const response = await fetch(process.env.NEXT_PUBLIC_API_BASE_URL + `/api/locations/${locationKey}/pickup-points`)
-      const data = await response.json()
-
-      if (data.success) {
-        setPickupPoints(data.data)
-      } else {
-        throw new Error(data.error)
+      const response = await ordersApi.getDeliveryLocations()
+      if (response.success && response.data) {
+        setDeliveryLocations(response.data)
+        if (response.data.length > 0 && !selectedLocation) {
+          setSelectedLocation(response.data[0].slug)
+        }
       }
     } catch (error) {
-      console.error("Error fetching pickup points:", error)
-      toast({
+      console.error("Error fetching delivery locations:", error)
+      addToast({
         title: "Error",
-        description: "Failed to load pickup points. Please try again.",
-        variant: "destructive",
+        description: "Failed to load delivery locations.",
+        type: "error",
+      })
+    }
+  }, [selectedLocation, addToast])
+
+  // Fetch ALL delivery points
+  const fetchAllDeliveryPoints = useCallback(async () => {
+    try {
+      setLoadingDeliveryPoints(true)
+      const response = await ordersApi.getDeliveryPoints()
+
+      if (response.success && response.data) {
+        setAllDeliveryPoints(response.data)
+      } else {
+        setAllDeliveryPoints([])
+      }
+    } catch (error) {
+      console.error("Error fetching delivery points:", error)
+      setAllDeliveryPoints([])
+    } finally {
+      setLoadingDeliveryPoints(false)
+    }
+  }, [])
+
+  // Fetch packaging options
+  const fetchPackagingOptions = useCallback(async () => {
+    try {
+      setLoadingPackaging(true)
+      const response = await ordersApi.getPackagingOptions()
+
+      if (response.success && response.data) {
+        const options = response.data
+        setPackagingOptions(options)
+        // Auto-select first packaging option if not selected
+        if (options.length > 0 && !selectedPackaging) {
+          setSelectedPackaging(options[0].id)
+        }
+      }
+    } catch (error) {
+      console.error("Error fetching packaging options:", error)
+      addToast({
+        title: "Error",
+        description: "Failed to load packaging options.",
+        type: "error",
       })
     } finally {
-      setLoadingPickupPoints(false)
+      setLoadingPackaging(false)
     }
-  }
+  }, [selectedPackaging, addToast])
 
-  useEffect(() => {
-    const loadCart = () => {
-      try {
-        const savedCart = localStorage.getItem("quickmarket_cart")
-        if (savedCart) {
-          const cartData = JSON.parse(savedCart)
-          setCart(cartData)
+  // Fetch cart
+  const fetchCart = useCallback(async () => {
+    try {
+      setLoading(true)
+      const response = await ordersApi.getCart()
 
-          if (cartData.length === 0) {
-            router.push("/cart")
-            return
-          }
-        } else {
+      if (response.success && response.data) {
+        const cartItems = response.data.items || []
+        setCart(cartItems)
+
+        if (cartItems.length === 0) {
+          addToast({
+            title: "Empty Cart",
+            description: "Your cart is empty. Add items to proceed.",
+            type: "error",
+          })
           router.push("/cart")
           return
         }
-      } catch (error) {
-        console.error("Error loading cart:", error)
-        toast({
-          title: "Error",
-          description: "Failed to load cart data. Please try again.",
-          variant: "destructive",
-        })
-      } finally {
-        setLoading(false)
+      } else {
+        router.push("/cart")
+        return
       }
-    }
-
-    loadCart()
-    fetchPickupPoints()
-  }, [])
-
-  const getSubtotal = () => {
-    return cart.reduce((total, item) => total + item.product.pricePerKg * item.quantity, 0)
-  }
-
-  const getDeliveryFee = () => {
-    if (deliveryInfo.type === "pickup") {
-      const selectedPickupPoint = pickupPoints.find((p) => p.id === deliveryInfo.pickupPointId)
-      return selectedPickupPoint?.fee || 0
-    }
-    return 500 // Fixed home delivery fee
-  }
-
-  const getSubscriptionDiscount = () => {
-    if (!subscription.enabled) return 0
-
-    const subtotal = getSubtotal()
-    switch (subscription.frequency) {
-      case "weekly":
-        return Math.floor(subtotal * 0.15) // 15% discount for weekly
-      case "biweekly":
-        return Math.floor(subtotal * 0.1) // 10% discount for biweekly
-      case "monthly":
-        return Math.floor(subtotal * 0.05) // 5% discount for monthly
-      default:
-        return 0
-    }
-  }
-
-  const getCouponDiscount = () => {
-    return coupon.applied ? coupon.discount : 0
-  }
-
-  const getTotalWeight = () => {
-    return cart.reduce((total, item) => total + item.quantity, 0)
-  }
-
-  const getFinalTotal = () => {
-    return getSubtotal() + getDeliveryFee() - getCouponDiscount() - getSubscriptionDiscount()
-  }
-
-  const handleApplyCoupon = () => {
-    if (coupon.code.toLowerCase() === "save10") {
-      setCoupon({
-        ...coupon,
-        discount: Math.floor(getSubtotal() * 0.1),
-        applied: true,
+    } catch (error) {
+      console.error("Error loading cart:", error)
+      addToast({
+        title: "Error",
+        description: "Failed to load cart data.",
+        type: "error",
       })
-      toast({
-        title: "Coupon Applied!",
-        description: "You saved ₦" + Math.floor(getSubtotal() * 0.1).toLocaleString(),
+      router.push("/cart")
+    } finally {
+      setLoading(false)
+    }
+  }, [router, addToast])
+
+  // Calculate order totals - Stabilized with useMemo dependencies
+const calculateTotals = useCallback(async () => {
+  if (cart.length === 0 || !selectedLocation) return
+
+  try {
+    setCalculatingTotals(true)
+    
+    const requestData = {
+      delivery_location: selectedLocation,
+      packaging_option_id: selectedPackaging || undefined,
+      discount_code: discountApplied ? discountCode : undefined,
+      use_subscription: useSubscription,
+      phone_number: phoneNumber // ← ADD THIS LINE
+    }
+
+    console.log("🔄 [Frontend] Calculate totals request:", requestData)
+
+    const response = await ordersApi.calculateTotals(requestData)
+
+    if (response.success && response.data) {
+      setOrderTotals(response.data)
+    }
+  } catch (error) {
+    console.error("Error calculating totals:", error)
+  } finally {
+    setCalculatingTotals(false)
+  }
+}, [cart.length, selectedLocation, selectedPackaging, discountCode, discountApplied, useSubscription, phoneNumber]) // ← ADD phoneNumber to dependencies
+  // Validate discount code
+  const handleValidateDiscount = async () => {
+    if (!discountCode.trim()) {
+      addToast({
+        title: "Error",
+        description: "Please enter a discount code.",
+        type: "error",
       })
-    } else {
-      toast({
-        title: "Invalid Coupon",
-        description: "The coupon code you entered is not valid.",
-        variant: "destructive",
+      return
+    }
+
+    try {
+      setValidatingDiscount(true)
+      const response = await ordersApi.validateDiscountCode(discountCode)
+
+      if (response.success) {
+        setDiscountApplied(true)
+        addToast({
+          title: "Discount Applied!",
+          description: `Discount code "${discountCode}" has been applied.`,
+          type: "success",
+        })
+      }
+    } catch (error: any) {
+      addToast({
+        title: "Invalid Code",
+        description: error.message || "The discount code is invalid or expired.",
+        type: "error",
       })
+    } finally {
+      setValidatingDiscount(false)
     }
   }
 
-  const handleRemoveCoupon = () => {
-    setCoupon({
-      code: "",
-      discount: 0,
-      applied: false,
+  const handleRemoveDiscount = () => {
+    setDiscountCode("")
+    setDiscountApplied(false)
+    addToast({
+      title: "Discount Removed",
+      description: "Discount has been removed from your order.",
+      type: "success",
     })
-    toast({
-      title: "Coupon Removed",
-      description: "Coupon discount has been removed from your order.",
-    })
+  }
+
+  // Initialize data on mount
+  useEffect(() => {
+    fetchCart()
+    fetchDeliveryLocations()
+    fetchAllDeliveryPoints()
+    fetchPackagingOptions()
+  }, [fetchCart, fetchDeliveryLocations, fetchAllDeliveryPoints, fetchPackagingOptions])
+
+  // Recalculate totals when dependencies change - Debounced for stability
+useEffect(() => {
+  if (cart.length > 0 && selectedLocation && selectedPackaging) {
+    const timer = setTimeout(() => {
+      calculateTotals()
+    }, 500)
+    return () => clearTimeout(timer)
+  }
+}, [cart.length, selectedLocation, selectedPackaging, discountApplied, useSubscription, phoneNumber, calculateTotals])
+  // Format phone number
+  const formatPhoneNumber = (value: string) => {
+    const cleaned = value.replace(/\D/g, '')
+    if (cleaned.length <= 11) {
+      return cleaned
+    }
+    return cleaned.slice(0, 11)
+  }
+
+  const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const formatted = formatPhoneNumber(e.target.value)
+    setPhoneNumber(formatted)
+  }
+
+  const validateForm = () => {
+    const errors: string[] = []
+
+    if (!selectedLocation) errors.push("Please select a delivery location")
+    if (!phoneNumber || phoneNumber.length < 10) errors.push("Please enter a valid phone number")
+    if (!selectedPackaging) errors.push("Please select a packaging option")
+    if (!deliveryDate) errors.push("Please select a delivery date")
+    if (!timeSlot) errors.push("Please select a time slot")
+    if (!homeAddress.trim()) errors.push("Please enter your delivery address")
+
+    if (errors.length > 0) {
+      addToast({
+        title: "Missing Information",
+        description: errors[0],
+        type: "error",
+      })
+      return false
+    }
+
+    return true
   }
 
   const handleProceedToPayment = async () => {
-    if (!deliverySchedule.date || !deliverySchedule.timeSlot) {
-      toast({
-        title: "Delivery Schedule Required",
-        description: "Please select a delivery date and time slot.",
-        variant: "destructive",
-      })
-      return
-    }
-
-    if (deliveryInfo.type === "pickup" && !deliveryInfo.pickupPointId) {
-      toast({
-        title: "Pickup Point Required",
-        description: "Please select a pickup point.",
-        variant: "destructive",
-      })
-      return
-    }
-
-    if (deliveryInfo.type === "home" && !deliveryInfo.homeAddress) {
-      toast({
-        title: "Delivery Address Required",
-        description: "Please provide a delivery address.",
-        variant: "destructive",
-      })
-      return
-    }
+    if (!validateForm()) return
 
     setSubmitting(true)
 
     try {
-      const orderData = {
-        items: cart,
-        contactInfo,
-        deliveryInfo,
-        deliverySchedule,
-        subscription: subscription.enabled ? subscription : null,
-        coupon: coupon.applied ? coupon : null,
-        totalAmount: getFinalTotal(),
-      }
-
-      const response = await fetch(process.env.NEXT_PUBLIC_API_BASE_URL + "/api/orders", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(orderData),
+      console.log("[Checkout] Initializing payment...")
+      
+      const response = await ordersApi.initializePayment({
+        delivery_date: deliveryDate,
+        delivery_address: homeAddress,
+        delivery_location: selectedLocation,
+        delivery_notes: specialInstructions,
+        packaging_option_id: selectedPackaging,
+        discount_code: discountApplied ? discountCode : undefined,
+        use_subscription: useSubscription,
+        phone_number: phoneNumber,
       })
 
-      const data = await response.json()
-
-      if (data.success) {
-        const paymentReference = `ref_${Date.now()}_${data.data.id}`
-
-        localStorage.setItem(
-          "pending_order",
-          JSON.stringify({
-            ...orderData,
-            orderId: data.data.id,
-            reference: paymentReference,
-          }),
-        )
-
-        toast({
+      if (response.success && response.data) {
+        console.log("[Checkout] Payment initialized successfully")
+        
+        addToast({
           title: "Order Created Successfully!",
-          description: `Redirecting to payment for order #${data.data.id}`,
+          description: "Redirecting to payment...",
+          type: "success",
         })
 
-        router.push(`/payment?orderId=${data.data.id}&amount=${getFinalTotal()}&reference=${paymentReference}`)
+        setTimeout(() => {
+          window.location.href = response.data.authorization_url
+        }, 1000)
       } else {
-        throw new Error(data.error)
+        throw new Error(response.message || response.error || "Failed to initialize payment")
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error("Error creating order:", error)
-      toast({
+      addToast({
         title: "Order Failed",
-        description: "Failed to create your order. Please try again.",
-        variant: "destructive",
+        description: error.message || "Failed to create your order. Please try again.",
+        type: "error",
       })
     } finally {
       setSubmitting(false)
     }
   }
 
+  const selectedLocationData = useMemo(
+    () => deliveryLocations.find(loc => loc.slug === selectedLocation),
+    [deliveryLocations, selectedLocation]
+  )
+
   if (loading) {
     return (
       <div className="min-h-screen bg-background">
         <DashboardNavbar selectedLocation={selectedLocation} cartItemCount={0} />
-        <div className="max-w-4xl mx-auto px-4 py-8">
+        <div className="max-w-7xl mx-auto px-4 py-6 sm:py-8">
           <div className="animate-pulse space-y-4">
             <div className="h-8 bg-gray-200 rounded w-1/4"></div>
             <div className="h-64 bg-gray-200 rounded"></div>
@@ -369,312 +451,312 @@ export default function CheckoutPage() {
     <div className="min-h-screen bg-background">
       <DashboardNavbar selectedLocation={selectedLocation} cartItemCount={cart.length} />
 
-      <div className="max-w-4xl mx-auto px-4 py-8">
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-foreground mb-2">Checkout</h1>
-          <p className="text-muted-foreground">Complete your order details</p>
+      <div className="max-w-7xl mx-auto px-4 py-6 sm:py-8">
+        <div className="mb-6 sm:mb-8">
+          <h1 className="text-2xl sm:text-3xl font-bold text-foreground mb-2">Checkout</h1>
+          <p className="text-sm sm:text-base text-muted-foreground">Complete your order details</p>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          <div className="lg:col-span-2 space-y-6">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-8">
+          <div className="lg:col-span-2 space-y-4 sm:space-y-6">
+            {/* Subscription Toggle Card */}
+            {orderTotals?.has_subscription && (
+              <Card className="border-purple-200 bg-gradient-to-r from-purple-50 to-blue-50">
+                <CardContent className="pt-4 sm:pt-6">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start space-x-3 flex-1 min-w-0">
+                      <Sparkles className="h-5 w-5 text-purple-600 mt-0.5 flex-shrink-0" />
+                      <div className="flex-1 min-w-0">
+                        <h3 className="font-semibold text-purple-900 text-sm sm:text-base">Use Subscription Benefits</h3>
+                        <p className="text-xs sm:text-sm text-purple-700 mt-1">
+                          {orderTotals.available_slots} slot{orderTotals.available_slots !== 1 ? 's' : ''} available
+                          {useSubscription && orderTotals.slots_to_use > 0 && (
+                            <span className="block mt-1 text-purple-600 font-medium">
+                              Save ₦{orderTotals.subscription_savings.toLocaleString()} on this order
+                            </span>
+                          )}
+                        </p>
+                      </div>
+                    </div>
+                    <Switch
+                      checked={useSubscription}
+                      onCheckedChange={setUseSubscription}
+                      disabled={orderTotals.available_slots === 0}
+                      className="flex-shrink-0"
+                    />
+                  </div>
+                  {!useSubscription && (
+                    <div className="mt-3 p-2 bg-yellow-50 border border-yellow-200 rounded text-xs text-yellow-800 flex items-start space-x-2">
+                      <AlertCircle className="h-3 w-3 mt-0.5 flex-shrink-0" />
+                      <span>You're paying for delivery & packaging. Toggle on to get them FREE with your subscription.</span>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Subscription Info */}
+            {orderTotals?.uses_subscription && orderTotals.slots_to_use > 0 && (
+              <Card className="border-blue-200 bg-blue-50">
+                <CardContent className="pt-4 sm:pt-6">
+                  <div className="flex items-start space-x-3">
+                    <TrendingDown className="h-5 w-5 text-blue-600 mt-0.5 flex-shrink-0" />
+                    <div className="flex-1 min-w-0">
+                      <h3 className="font-semibold text-blue-900 text-sm sm:text-base">Subscription Benefits Applied</h3>
+                      <p className="text-xs sm:text-sm text-blue-700 mt-1">
+                        Using {orderTotals.slots_to_use} of {orderTotals.available_slots} available slots
+                      </p>
+                      <p className="text-xs text-blue-600 mt-2">
+                        You pay for products & grinding, but delivery and packaging are FREE!
+                      </p>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Contact Information */}
             <Card>
               <CardHeader>
-                <CardTitle className="flex items-center space-x-2">
-                  <User className="h-5 w-5" />
+                <CardTitle className="flex items-center space-x-2 text-base sm:text-lg">
+                  <Phone className="h-5 w-5" />
                   <span>Contact Information</span>
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <Label htmlFor="name">Customer Name</Label>
-                    <Input
-                      id="name"
-                      value={contactInfo.name}
-                      onChange={(e) => setContactInfo({ ...contactInfo, name: e.target.value })}
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor="phone">Phone Number</Label>
-                    <Input
-                      id="phone"
-                      value={contactInfo.phone}
-                      onChange={(e) => setContactInfo({ ...contactInfo, phone: e.target.value })}
-                    />
-                  </div>
-                </div>
-                <div>
-                  <Label htmlFor="email">Email Address</Label>
+                <div className="space-y-2">
+                  <Label htmlFor="phone" className="text-sm sm:text-base">Phone Number *</Label>
                   <Input
-                    id="email"
-                    type="email"
-                    value={contactInfo.email}
-                    onChange={(e) => setContactInfo({ ...contactInfo, email: e.target.value })}
+                    id="phone"
+                    type="tel"
+                    placeholder="08012345678"
+                    value={phoneNumber}
+                    onChange={handlePhoneChange}
+                    maxLength={11}
+                    className="text-base"
                   />
+                  <p className="text-xs text-muted-foreground">We'll use this to contact you about your delivery</p>
                 </div>
               </CardContent>
             </Card>
 
+            {/* Delivery Location Selection */}
             <Card>
               <CardHeader>
-                <CardTitle className="flex items-center space-x-2">
+                <CardTitle className="flex items-center space-x-2 text-base sm:text-lg">
                   <MapPin className="h-5 w-5" />
-                  <span>Delivery Options</span>
+                  <span>Delivery Location</span>
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div>
-                  <Label className="text-base font-medium mb-3 block">Delivery Type</Label>
-                  <RadioGroup
-                    value={deliveryInfo.type}
-                    onValueChange={(value: "pickup" | "home") => setDeliveryInfo({ ...deliveryInfo, type: value })}
-                  >
-                    <div className="flex items-center space-x-2">
-                      <RadioGroupItem value="home" id="home" />
-                      <Label htmlFor="home" className="flex items-center space-x-2">
-                        <Home className="h-4 w-4" />
-                        <span>Home Delivery (₦500)</span>
-                      </Label>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <RadioGroupItem value="pickup" id="pickup" />
-                      <Label htmlFor="pickup" className="flex items-center space-x-2">
-                        <Truck className="h-4 w-4" />
-                        <span>Pickup Point (Free)</span>
-                      </Label>
-                    </div>
-                  </RadioGroup>
+                <div className="space-y-2">
+                  <Label htmlFor="location" className="text-sm sm:text-base">Location *</Label>
+                  <Select value={selectedLocation} onValueChange={setSelectedLocation}>
+                    <SelectTrigger className="text-base">
+                      <SelectValue placeholder="Choose your location" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {deliveryLocations.map((location) => (
+                        <SelectItem key={location.id} value={location.slug}>
+                          <div>
+                            <div className="font-medium">{location.name}</div>
+                            <div className="text-xs text-muted-foreground">
+                              {location.delivery_points_count} pickup points available
+                            </div>
+                          </div>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
 
-                {deliveryInfo.type === "home" && (
-                  <div className="space-y-4 p-4 bg-gray-50 rounded-lg">
-                    <div>
-                      <Label htmlFor="home-address">Delivery Address</Label>
-                      <Textarea
-                        id="home-address"
-                        value={deliveryInfo.homeAddress}
-                        onChange={(e) => setDeliveryInfo({ ...deliveryInfo, homeAddress: e.target.value })}
-                        rows={2}
-                        placeholder="Enter your full delivery address..."
-                      />
-                    </div>
+                {selectedLocationData && (
+                  <div className="p-3 bg-blue-50 border border-blue-200 rounded text-xs sm:text-sm">
+                    <p className="text-blue-900 font-medium">{selectedLocationData.name}</p>
+                    <p className="text-blue-700 text-xs mt-1">
+                      Heavy items: ₦{selectedLocationData.delivery_fee_heavy.toLocaleString()} • Light items: ₦{selectedLocationData.delivery_fee_light.toLocaleString()}
+                    </p>
                   </div>
                 )}
+              </CardContent>
+            </Card>
 
-                {deliveryInfo.type === "pickup" && (
-                  <div className="space-y-4 p-4 bg-gray-50 rounded-lg">
-                    <div>
-                      <Label htmlFor="pickup-point">Select Pickup Point</Label>
-                      {loadingPickupPoints ? (
-                        <div className="animate-pulse h-10 bg-gray-200 rounded"></div>
-                      ) : (
-                        <Select
-                          value={deliveryInfo.pickupPointId}
-                          onValueChange={(value) => setDeliveryInfo({ ...deliveryInfo, pickupPointId: value })}
-                        >
-                          <SelectTrigger>
-                            <SelectValue placeholder="Choose a pickup point" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {pickupPoints.map((point) => (
-                              <SelectItem key={point.id} value={point.id}>
-                                <div>
-                                  <div className="font-medium">{point.name}</div>
-                                  <div className="text-sm text-muted-foreground">{point.address}</div>
-                                </div>
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      )}
+            {/* Delivery Method */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center space-x-2 text-base sm:text-lg">
+                  <Package className="h-5 w-5" />
+                  <span>Delivery Method</span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <RadioGroup value={deliveryType} onValueChange={(value: "home") => setDeliveryType(value)}>
+                  {/* Home Delivery - Active */}
+                  <div className="flex items-center space-x-2 p-3 border-2 border-primary rounded-lg bg-white">
+                    <RadioGroupItem value="home" id="home" />
+                    <Label htmlFor="home" className="flex-1 cursor-pointer flex items-center text-sm sm:text-base">
+                      <Home className="h-4 w-4 mr-2 flex-shrink-0" />
+                      <span className="font-medium">Home Delivery</span>
+                    </Label>
+                  </div>
+                  
+                  {/* Pickup Point - Coming Soon (Blurred) */}
+                  <div className="relative">
+                    <div className="flex items-center space-x-2 p-3 border rounded-lg bg-gray-50 blur-sm pointer-events-none opacity-40">
+                      <RadioGroupItem value="pickup" id="pickup" disabled />
+                      <Label htmlFor="pickup" className="flex-1 flex items-center text-sm sm:text-base">
+                        <Package className="h-4 w-4 mr-2 flex-shrink-0" />
+                        Pickup Point
+                      </Label>
+                    </div>
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <span className="bg-orange-500 text-white px-3 py-1 rounded-full text-xs font-semibold shadow-lg">
+                        Coming Soon
+                      </span>
                     </div>
                   </div>
-                )}
+                </RadioGroup>
 
-                <div>
-                  <Label htmlFor="delivery-instructions">Special Instructions</Label>
+                <div className="space-y-2 pt-2">
+                  <Label htmlFor="address" className="text-sm sm:text-base">Delivery Address *</Label>
                   <Textarea
-                    id="delivery-instructions"
-                    placeholder="Any special instructions for delivery or pickup..."
-                    value={deliveryInfo.specialInstructions}
-                    onChange={(e) => setDeliveryInfo({ ...deliveryInfo, specialInstructions: e.target.value })}
+                    id="address"
+                    placeholder="Enter your full delivery address with landmarks"
+                    value={homeAddress}
+                    onChange={(e) => setHomeAddress(e.target.value)}
+                    rows={3}
+                    className="text-base resize-none"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="special-instructions" className="text-sm sm:text-base">Special Instructions (Optional)</Label>
+                  <Textarea
+                    id="special-instructions"
+                    placeholder="Any special delivery instructions (e.g., gate code, security instructions)"
+                    value={specialInstructions}
+                    onChange={(e) => setSpecialInstructions(e.target.value)}
                     rows={2}
+                    className="text-base resize-none"
                   />
                 </div>
               </CardContent>
             </Card>
 
+            {/* Delivery Schedule */}
             <Card>
               <CardHeader>
-                <CardTitle className="flex items-center space-x-2">
+                <CardTitle className="flex items-center space-x-2 text-base sm:text-lg">
                   <Clock className="h-5 w-5" />
                   <span>Delivery Schedule</span>
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div>
-                  <Label className="text-base font-medium mb-3 block">Available Delivery Dates</Label>
-                  <RadioGroup
-                    value={deliverySchedule.date}
-                    onValueChange={(value) => setDeliverySchedule({ ...deliverySchedule, date: value })}
-                  >
-                    {deliveryDates.map((date) => (
-                      <div key={date.value} className="flex items-center space-x-2">
-                        <RadioGroupItem value={date.value} id={date.value} />
-                        <Label htmlFor={date.value}>{date.label}</Label>
-                      </div>
-                    ))}
-                  </RadioGroup>
+                <div className="space-y-2">
+                  <Label htmlFor="delivery-date" className="text-sm sm:text-base">Delivery Date *</Label>
+                  <Select value={deliveryDate} onValueChange={setDeliveryDate}>
+                    <SelectTrigger className="text-base">
+                      <SelectValue placeholder="Select delivery date" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {deliveryDates.map((date) => (
+                        <SelectItem key={date.value} value={date.value}>
+                          {date.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
 
-                <div>
-                  <Label className="text-base font-medium mb-3 block">Time Slot Selection</Label>
-                  <RadioGroup
-                    value={deliverySchedule.timeSlot}
-                    onValueChange={(value) => setDeliverySchedule({ ...deliverySchedule, timeSlot: value })}
-                  >
-                    {timeSlots.map((slot) => (
-                      <div key={slot.value} className="flex items-center space-x-2">
-                        <RadioGroupItem value={slot.value} id={slot.value} />
-                        <Label htmlFor={slot.value}>{slot.label}</Label>
-                      </div>
-                    ))}
-                  </RadioGroup>
-                </div>
-
-                <div>
-                  <Label htmlFor="special-instructions">Special Delivery Instructions</Label>
-                  <Textarea
-                    id="special-instructions"
-                    placeholder="Any special instructions for delivery..."
-                    value={deliverySchedule.specialInstructions}
-                    onChange={(e) => setDeliverySchedule({ ...deliverySchedule, specialInstructions: e.target.value })}
-                    rows={3}
-                  />
+                <div className="space-y-2">
+                  <Label htmlFor="time-slot" className="text-sm sm:text-base">Time Slot *</Label>
+                  <Select value={timeSlot} onValueChange={setTimeSlot}>
+                    <SelectTrigger className="text-base">
+                      <SelectValue placeholder="Select time slot" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {timeSlots.map((slot) => (
+                        <SelectItem key={slot.value} value={slot.value}>
+                          {slot.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
               </CardContent>
             </Card>
 
+            {/* Packaging Options - REQUIRED */}
+            {packagingOptions.length > 0 && (
+              <Card className="border-orange-200">
+                <CardHeader>
+                  <CardTitle className="flex items-center space-x-2 text-base sm:text-lg">
+                    <Gift className="h-5 w-5" />
+                    <span>Packaging Option *</span>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {loadingPackaging ? (
+                    <div className="animate-pulse h-20 bg-gray-200 rounded"></div>
+                  ) : (
+                    <RadioGroup value={selectedPackaging} onValueChange={setSelectedPackaging}>
+                      {packagingOptions.map((option) => (
+                        <div
+                          key={option.id}
+                          className={`flex items-start space-x-2 p-3 border rounded-lg hover:bg-gray-50 cursor-pointer transition-colors ${
+                            selectedPackaging === option.id ? 'border-primary bg-primary/5' : ''
+                          }`}
+                        >
+                          <RadioGroupItem value={option.id} id={option.id} className="mt-1" />
+                          <Label htmlFor={option.id} className="flex-1 cursor-pointer">
+                            <div className="font-medium text-sm sm:text-base">{option.name}</div>
+                            <div className="text-xs sm:text-sm text-muted-foreground mt-1">{option.description}</div>
+                            <div className="text-sm font-medium text-blue-600 mt-1">
+                              {option.fee === 0 ? "Free" : `₦${option.fee.toLocaleString()}`}
+                            </div>
+                          </Label>
+                        </div>
+                      ))}
+                    </RadioGroup>
+                  )}
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Discount Code */}
             <Card>
               <CardHeader>
-                <CardTitle className="flex items-center space-x-2">
-                  <RefreshCw className="h-5 w-5" />
-                  <span>Subscription Options</span>
-                </CardTitle>
+                <CardTitle className="text-base sm:text-lg">Discount Code (Optional)</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="space-y-1">
-                    <Label className="text-base font-medium">Enable Subscription</Label>
-                    <p className="text-sm text-muted-foreground">
-                      Get regular deliveries and save money with subscription discounts
-                    </p>
-                  </div>
-                  <Switch
-                    checked={subscription.enabled}
-                    onCheckedChange={(checked) =>
-                      setSubscription({
-                        ...subscription,
-                        enabled: checked,
-                        discount: checked ? getSubscriptionDiscount() : 0,
-                      })
-                    }
-                  />
-                </div>
-
-                {subscription.enabled && (
-                  <div className="space-y-4 p-4 bg-blue-50 rounded-lg">
-                    <div>
-                      <Label className="text-base font-medium mb-3 block">Delivery Frequency</Label>
-                      <RadioGroup
-                        value={subscription.frequency}
-                        onValueChange={(value: "weekly" | "biweekly" | "monthly") =>
-                          setSubscription({
-                            ...subscription,
-                            frequency: value,
-                            discount: getSubscriptionDiscount(),
-                          })
-                        }
-                      >
-                        <div className="flex items-center justify-between p-3 border rounded-lg bg-white">
-                          <div className="flex items-center space-x-2">
-                            <RadioGroupItem value="weekly" id="weekly" />
-                            <Label htmlFor="weekly" className="font-medium">
-                              Weekly
-                            </Label>
-                          </div>
-                          <div className="text-sm">
-                            <span className="text-green-600 font-medium">Save 15%</span>
-                          </div>
-                        </div>
-                        <div className="flex items-center justify-between p-3 border rounded-lg bg-white">
-                          <div className="flex items-center space-x-2">
-                            <RadioGroupItem value="biweekly" id="biweekly" />
-                            <Label htmlFor="biweekly" className="font-medium">
-                              Bi-weekly
-                            </Label>
-                          </div>
-                          <div className="text-sm">
-                            <span className="text-green-600 font-medium">Save 10%</span>
-                          </div>
-                        </div>
-                        <div className="flex items-center justify-between p-3 border rounded-lg bg-white">
-                          <div className="flex items-center space-x-2">
-                            <RadioGroupItem value="monthly" id="monthly" />
-                            <Label htmlFor="monthly" className="font-medium">
-                              Monthly
-                            </Label>
-                          </div>
-                          <div className="text-sm">
-                            <span className="text-green-600 font-medium">Save 5%</span>
-                          </div>
-                        </div>
-                      </RadioGroup>
-                    </div>
-
-                    <div className="p-3 bg-green-100 rounded-lg">
-                      <p className="text-sm text-green-800">
-                        <strong>Subscription Benefits:</strong>
-                      </p>
-                      <ul className="text-sm text-green-700 mt-1 space-y-1">
-                        <li>• Automatic recurring deliveries</li>
-                        <li>• Guaranteed product availability</li>
-                        <li>• Easy subscription management</li>
-                        <li>• Cancel or modify anytime</li>
-                      </ul>
-                    </div>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center space-x-2">
-                  <Tag className="h-5 w-5" />
-                  <span>Coupon</span>
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                {!coupon.applied ? (
-                  <div className="flex space-x-2">
+                {!discountApplied ? (
+                  <div className="flex flex-col sm:flex-row gap-2">
                     <Input
-                      placeholder="Enter coupon code"
-                      value={coupon.code}
-                      onChange={(e) => setCoupon({ ...coupon, code: e.target.value })}
+                      placeholder="Enter discount code"
+                      value={discountCode}
+                      onChange={(e) => setDiscountCode(e.target.value.toUpperCase())}
+                      disabled={validatingDiscount}
+                      className="text-base"
                     />
-                    <Button onClick={handleApplyCoupon} disabled={!coupon.code}>
-                      Apply Coupon
+                    <Button
+                      onClick={handleValidateDiscount}
+                      variant="outline"
+                      disabled={validatingDiscount || !discountCode.trim()}
+                      className="w-full sm:w-auto whitespace-nowrap"
+                    >
+                      {validatingDiscount ? "Validating..." : "Apply"}
                     </Button>
                   </div>
                 ) : (
-                  <div className="flex items-center justify-between p-3 bg-green-50 rounded-lg">
+                  <div className="flex justify-between items-center p-3 bg-green-50 border border-green-200 rounded-lg">
                     <div>
-                      <p className="font-medium text-green-900">Coupon Applied: {coupon.code}</p>
-                      <p className="text-sm text-green-700">You saved ₦{coupon.discount.toLocaleString()}</p>
+                      <p className="font-medium text-green-800 text-sm sm:text-base">Code: {discountCode}</p>
+                      <p className="text-xs sm:text-sm text-green-600">
+                        Discount: ₦{orderTotals?.discount_amount?.toLocaleString() || 0}
+                      </p>
                     </div>
-                    <Button variant="outline" size="sm" onClick={handleRemoveCoupon}>
-                      Remove Coupon
+                    <Button variant="ghost" size="sm" onClick={handleRemoveDiscount} className="text-red-600">
+                      Remove
                     </Button>
                   </div>
                 )}
@@ -682,83 +764,156 @@ export default function CheckoutPage() {
             </Card>
           </div>
 
-          <div className="space-y-6">
-            <Card>
+          {/* Order Summary - Sticky on Desktop */}
+          <div className="space-y-4 sm:space-y-6">
+            <Card className="lg:sticky lg:top-4">
               <CardHeader>
-                <CardTitle className="flex items-center space-x-2">
+                <CardTitle className="flex items-center space-x-2 text-base sm:text-lg">
                   <Package className="h-5 w-5" />
                   <span>Order Summary</span>
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="space-y-2">
-                  {cart.map((item) => (
-                    <div key={item.productId} className="flex justify-between text-sm">
-                      <span className="flex-1">
-                        {item.product.name} × {item.quantity}kg
-                      </span>
-                      <span>₦{(item.product.pricePerKg * item.quantity).toLocaleString()}</span>
+                {calculatingTotals ? (
+                  <div className="animate-pulse space-y-2">
+                    <div className="h-4 bg-gray-200 rounded"></div>
+                    <div className="h-4 bg-gray-200 rounded"></div>
+                    <div className="h-4 bg-gray-200 rounded"></div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="space-y-2 max-h-48 overflow-y-auto">
+                      {cart.map((item) => (
+                        <div key={item.id} className="flex justify-between text-xs sm:text-sm gap-2">
+                          <span className="flex-1 pr-2 line-clamp-2">
+                            {item.product_name} ({item.pen_size_name}) × {item.quantity}
+                          </span>
+                          <span className="font-medium whitespace-nowrap">₦{item.subtotal.toLocaleString()}</span>
+                        </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
 
-                <Separator />
+                    <Separator />
 
-                <div className="flex justify-between">
-                  <span>Subtotal</span>
-                  <span>₦{getSubtotal().toLocaleString()}</span>
-                </div>
+                    {orderTotals && (
+                      <>
+                        <div className="flex justify-between text-sm sm:text-base">
+                          <span>Subtotal</span>
+                          <span>₦{orderTotals.subtotal.toLocaleString()}</span>
+                        </div>
 
-                <div className="flex justify-between">
-                  <span>{deliveryInfo.type === "pickup" ? "Pickup Fee" : "Delivery Fee"}</span>
-                  <span>₦{getDeliveryFee().toLocaleString()}</span>
-                </div>
+                        {orderTotals.uses_subscription && orderTotals.subscription_savings > 0 && (
+                          <div className="flex justify-between text-green-600 font-medium text-sm sm:text-base">
+                            <span>Subscription Savings</span>
+                            <span>-₦{orderTotals.subscription_savings.toLocaleString()}</span>
+                          </div>
+                        )}
 
-                {subscription.enabled && getSubscriptionDiscount() > 0 && (
-                  <div className="flex justify-between text-blue-600">
-                    <span>Subscription Discount ({subscription.frequency})</span>
-                    <span>-₦{getSubscriptionDiscount().toLocaleString()}</span>
-                  </div>
-                )}
+                        {orderTotals.grinding_fee > 0 && (
+                          <div className="flex justify-between text-xs sm:text-sm">
+                            <span>Grinding Fee</span>
+                            <span>₦{orderTotals.grinding_fee.toLocaleString()}</span>
+                          </div>
+                        )}
 
-                {coupon.applied && (
-                  <div className="flex justify-between text-green-600">
-                    <span>Coupon Discount</span>
-                    <span>-₦{coupon.discount.toLocaleString()}</span>
-                  </div>
-                )}
+                        {orderTotals.packaging_fee > 0 && (
+                          <div className="flex justify-between text-xs sm:text-sm">
+                            <span>Packaging Fee</span>
+                            <span>₦{orderTotals.packaging_fee.toLocaleString()}</span>
+                          </div>
+                        )}
 
-                <div className="flex justify-between text-sm text-muted-foreground">
-                  <span>Total Weight</span>
-                  <span>{getTotalWeight()}kg</span>
-                </div>
+                        <div className="flex justify-between text-xs sm:text-sm">
+                          <span>Delivery Fee</span>
+                          <span>
+                            {orderTotals.logistics_fee === 0 ? (
+                              <span className="text-green-600 font-medium">FREE</span>
+                            ) : (
+                              `₦${orderTotals.logistics_fee.toLocaleString()}`
+                            )}
+                          </span>
+                        </div>
 
-                <Separator />
+                        {orderTotals.discount_amount > 0 && (
+                          <div className="flex justify-between text-green-600 text-xs sm:text-sm">
+                            <span>Promo Discount</span>
+                            <span>-₦{orderTotals.discount_amount.toLocaleString()}</span>
+                          </div>
+                        )}
 
-                <div className="flex justify-between font-semibold text-lg">
-                  <span>Total Amount</span>
-                  <span>₦{getFinalTotal().toLocaleString()}</span>
-                </div>
+                        {orderTotals.vat_amount > 0 && (
+                          <div className="flex justify-between text-xs sm:text-sm">
+                            <span>VAT (7.5%)</span>
+                            <span>₦{orderTotals.vat_amount.toLocaleString()}</span>
+                          </div>
+                        )}
 
-                <Button
-                  onClick={handleProceedToPayment}
-                  className="w-full h-12 text-base font-semibold"
-                  disabled={submitting}
-                >
-                  <CreditCard className="h-5 w-5 mr-2" />
-                  {submitting ? "Processing..." : subscription.enabled ? "Setup Subscription" : "Proceed to Payment"}
-                </Button>
+                        <Separator />
 
-                {subscription.enabled && (
-                  <p className="text-xs text-muted-foreground text-center">
-                    You can cancel or modify your subscription anytime after setup
-                  </p>
+                        <div className="flex justify-between font-semibold text-base sm:text-lg">
+                          <span>Total Amount</span>
+                          <span>₦{orderTotals.grand_total.toLocaleString()}</span>
+                        </div>
+                      </>
+                    )}
+
+                    <Button
+                      onClick={handleProceedToPayment}
+                      className="w-full h-11 sm:h-12 text-sm sm:text-base font-semibold"
+                      disabled={submitting || calculatingTotals || !selectedLocation || !selectedPackaging}
+                    >
+                      <CreditCard className="h-4 w-4 sm:h-5 sm:w-5 mr-2" />
+                      {submitting ? "Processing..." : `Pay ₦${orderTotals?.grand_total.toLocaleString() || 0}`}
+                    </Button>
+
+                    <Button
+                      variant="outline"
+                      className="w-full text-sm sm:text-base"
+                      onClick={() => router.push("/cart")}
+                      disabled={submitting}
+                    >
+                      Back to Cart
+                    </Button>
+                  </>
                 )}
               </CardContent>
             </Card>
+
+            {/* Subscription CTA */}
+            {!orderTotals?.has_subscription && selectedLocationData && (
+              <Card className="border-purple-200 bg-purple-50">
+                <CardContent className="pt-4 sm:pt-6">
+                  <div className="space-y-3">
+                    <div className="flex items-start space-x-3">
+                      <Sparkles className="h-5 w-5 text-purple-600 mt-0.5 flex-shrink-0" />
+                      <div>
+                        <h3 className="font-semibold text-purple-900 text-sm sm:text-base">Want to Save More?</h3>
+                        <p className="text-xs sm:text-sm text-purple-700 mt-1">
+                          Subscribe to get free delivery every week!
+                        </p>
+                      </div>
+                    </div>
+                    <div className="pl-8 space-y-1 text-xs sm:text-sm text-purple-800">
+                      <p>• Free delivery on all orders</p>
+                      <p>• Free packaging included</p>
+                      <p>• Use your weekly slots</p>
+                      <p>• Only ₦{selectedLocationData.subscription_price.toLocaleString()}/month for {selectedLocationData.name}</p>
+                    </div>
+                    <Button
+                      variant="outline"
+                      className="w-full border-purple-300 text-purple-700 hover:bg-purple-100 text-sm sm:text-base"
+                      onClick={() => router.push("/subscriptions")}
+                    >
+                      Learn More About Subscriptions
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
           </div>
         </div>
       </div>
+      <ToastContainer toasts={toasts} onClose={removeToast} />
     </div>
   )
 }

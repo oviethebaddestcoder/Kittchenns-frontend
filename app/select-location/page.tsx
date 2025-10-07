@@ -5,19 +5,22 @@ import { useRouter } from "next/navigation"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { MapPin, Loader2, AlertCircle } from "lucide-react"
-import { useToast } from "@/components/ui/use-toast"
+import { useToast } from "@/hooks/use-toast"
+
 
 interface Location {
   id: string
   name: string
+  slug: string
   description: string
-  isActive: boolean
+  is_active: boolean
 }
 
 interface ApiResponse {
   success: boolean
   data?: Location[]
   error?: string
+  message?: string
 }
 
 export default function SelectLocationPage() {
@@ -34,14 +37,22 @@ export default function SelectLocationPage() {
       setIsLoading(true)
       setError(null)
 
-      const response = await fetch(process.env.NEXT_PUBLIC_API_BASE_URL + "/api/locations")
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/orders/delivery-locations`, {
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('token')}`,
+          'Content-Type': 'application/json'
+        }
+      })
+
       const data: ApiResponse = await response.json()
 
       if (!response.ok || !data.success) {
-        throw new Error(data.error || "Failed to fetch locations")
+        throw new Error(data.error || data.message || "Failed to fetch locations")
       }
 
-      setLocations(data.data || [])
+      // Filter only active locations
+      const activeLocations = (data.data || []).filter(loc => loc.is_active)
+      setLocations(activeLocations)
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : "Failed to load locations"
       setError(errorMessage)
@@ -59,8 +70,8 @@ export default function SelectLocationPage() {
     fetchLocations()
   }, [])
 
-  const handleLocationSelect = (locationId: string) => {
-    setSelectedLocation(locationId)
+  const handleLocationSelect = (locationSlug: string) => {
+    setSelectedLocation(locationSlug)
   }
 
   const handleSubmit = async () => {
@@ -69,26 +80,41 @@ export default function SelectLocationPage() {
     try {
       setIsSubmitting(true)
 
-      const selectedLocationData = locations.find((loc) => loc.id === selectedLocation)
+      const selectedLocationData = locations.find((loc) => loc.slug === selectedLocation)
 
-      // Store selected location in localStorage for now
-      // In production, this would be sent to your backend
-      localStorage.setItem("selectedLocation", JSON.stringify(selectedLocationData))
+      // Send location to backend
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/users/location`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('token')}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          location: selectedLocation
+        })
+      })
+
+      const data: ApiResponse = await response.json()
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.error || data.message || "Failed to save location")
+      }
 
       toast({
         title: "Location Selected",
         description: `You've selected ${selectedLocationData?.name}. Redirecting to marketplace...`,
       })
 
-      // Simulate API call delay
+      // Small delay for user feedback
       await new Promise((resolve) => setTimeout(resolve, 1000))
 
       // Redirect to dashboard/marketplace
       router.push("/dashboard")
     } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : "Failed to save location selection"
       toast({
         title: "Error",
-        description: "Failed to save location selection. Please try again.",
+        description: errorMessage,
         variant: "destructive",
       })
     } finally {
@@ -152,29 +178,31 @@ export default function SelectLocationPage() {
                 <Card
                   key={location.id}
                   className={`cursor-pointer transition-all duration-200 hover:shadow-md ${
-                    selectedLocation === location.id
+                    selectedLocation === location.slug
                       ? "ring-2 ring-primary border-primary bg-primary/5"
                       : "hover:border-primary/50"
                   }`}
-                  onClick={() => handleLocationSelect(location.id)}
+                  onClick={() => handleLocationSelect(location.slug)}
                 >
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2">
                       <MapPin className="h-5 w-5 text-primary" />
                       {location.name}
                     </CardTitle>
-                    <CardDescription>{location.description}</CardDescription>
+                    {location.description && (
+                      <CardDescription>{location.description}</CardDescription>
+                    )}
                   </CardHeader>
                   <CardContent>
                     <Button
-                      variant={selectedLocation === location.id ? "default" : "outline"}
+                      variant={selectedLocation === location.slug ? "default" : "outline"}
                       className="w-full"
                       onClick={(e) => {
                         e.stopPropagation()
-                        handleLocationSelect(location.id)
+                        handleLocationSelect(location.slug)
                       }}
                     >
-                      {selectedLocation === location.id ? "Selected" : "Select"}
+                      {selectedLocation === location.slug ? "Selected" : "Select"}
                     </Button>
                   </CardContent>
                 </Card>

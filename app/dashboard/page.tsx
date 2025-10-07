@@ -1,281 +1,655 @@
-"use client";
+"use client"
 
-import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
-import { DashboardNavbar } from "@/components/dashboard-navbar";
-import { ProductCard } from "@/components/product-card";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
-import { useToast } from "@/hooks/use-toast";
-import {
-  Clock,
-  MapPin,
-  Users,
-  TrendingDown,
-  Truck,
-  ShoppingCart,
-} from "lucide-react";
-import { ToastContainer } from "@/components/ui/toast";
-import { useUserData } from "@/hooks/use-user";
-import Link from "next/link";
+import { useState, useEffect, useCallback, useRef, useMemo } from "react"
+import { useRouter } from "next/navigation"
+import { ProtectedRoute } from "@/components/protected-route"
+import { DashboardNavbar } from "@/components/dashboard-navbar"
+import { ProductCard } from "@/components/product-card"
+import { Button } from "@/components/ui/button"
+import { Badge } from "@/components/ui/badge"
+import { Card, CardContent } from "@/components/ui/card"
+import { Skeleton } from "@/components/ui/skeleton"
+import { useToast } from "@/hooks/use-toast"
+import { Clock, MapPin, Users, TrendingDown, Truck, ShoppingCart, ChevronLeft, ChevronRight, CheckCircle2, Loader2 } from "lucide-react"
+import { useUserData } from "@/hooks/use-user"
+import { productsApi } from "@/lib/products"
+import { ordersApi } from "@/lib/orders"
+import Link from "next/link"
+
+import { LocationModal } from "@/components/area-picker-modal"
+import { useLocation } from "@/context/use-location"
+
+
+interface PurchaseOption {
+  id: string
+  price: number
+  grinding_fee: number
+  is_available: boolean
+  display_order: number
+  measurement_units: {
+    id: string
+    name: string
+    display_name: string
+    category_type: string
+  }
+}
+
+interface Product {
+  id: string
+  name: string
+  slug: string
+  short_description: string
+  main_image_url: string
+  base_price: number
+  is_heavy: boolean
+  supports_grinding: boolean
+  availability_status: string
+  featured: boolean
+  category_type: string
+  product_purchase_options: PurchaseOption[]
+  available_purchase_options: PurchaseOption[]
+  categories: {
+    name: string
+    slug: string
+  }
+  min_price: number
+  max_price: number
+  price_range: string
+}
 
 interface Category {
-  name: string;
-  slug: string;
-  productCount: number;
+  id?: string
+  name: string
+  slug: string
+  productCount: number
 }
 
-interface CartItem {
-  productId: string;
-  quantity: number;
-  product: any;
+interface Pagination {
+  page: number
+  limit: number
+  total: number
+  totalPages: number
+  hasNextPage: boolean
+  hasPreviousPage: boolean
 }
 
-export default function DashboardPage() {
-  const [products, setProducts] = useState<any[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [categoriesLoading, setCategoriesLoading] = useState(true);
-  const [selectedCategory, setSelectedCategory] = useState("All Items");
-  const [selectedLocation, setSelectedLocation] = useState<string>("Yaba");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [cart, setCart] = useState<CartItem[]>([]);
-  const { isLoggedIn, user, subscription } = useUserData();
-  const { toasts, addToast, removeToast } = useToast();
-  const router = useRouter();
-
-  // Fetch categories from API
-  const fetchCategories = async () => {
-    try {
-      setCategoriesLoading(true);
-      const response = await fetch(
-        process.env.NEXT_PUBLIC_API_BASE_URL + "/api/categories"
-      );
-      const data = await response.json();
-
-      if (data.success) {
-        setCategories(data.categories);
-      } else {
-        throw new Error(data.error);
-      }
-    } catch (error) {
-      console.error("Error fetching categories:", error);
-    } finally {
-      setCategoriesLoading(false);
-    }
-  };
-
-  // Fetch products from API
-  const fetchProducts = async () => {
-    try {
-      setLoading(true);
-      const params = new URLSearchParams({
-        ...(selectedCategory !== "All Items" && {
-          category: selectedCategory.toLowerCase().replace(/\s+/g, "-"),
-        }),
-        ...(searchQuery && { search: searchQuery }),
-      });
-
-      const response = await fetch(
-        process.env.NEXT_PUBLIC_API_BASE_URL + `/api/products?${params}`
-      );
-      const data = await response.json();
-      if (data) {
-        setProducts(data.products);
-      } else {
-        setProducts([]);
-      }
-    } catch (error) {
-      console.error("Error fetching products:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Load initial data
-  useEffect(() => {
-    const loadInitialData = async () => {
-      await Promise.all([fetchCategories(), fetchProducts()]);
-    };
-    loadInitialData();
-  }, []);
-
-  // Refresh products when category or search changes
-  useEffect(() => {
-    fetchProducts();
-  }, [selectedCategory, searchQuery]);
-
-  // Load selected location from localStorage
-  useEffect(() => {
-    const loadSelectedLocation = () => {
-      try {
-        const savedLocation = localStorage.getItem("selectedLocation");
-        if (savedLocation) {
-          let locationName;
-          try {
-            const parsed = JSON.parse(savedLocation);
-            locationName = parsed?.location || savedLocation;
-          } catch {
-            locationName = savedLocation;
+const CartFloatingIcon = ({ position }: { position: { x: number; y: number } }) => {
+  return (
+    <div
+      className="fixed pointer-events-none z-[9999]"
+      style={{
+        left: `${position.x}px`,
+        top: `${position.y}px`,
+        animation: "floatToCart 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards",
+      }}
+    >
+      <div className="relative">
+        <CheckCircle2 className="h-8 w-8 text-green-500 animate-bounce-subtle" />
+        <div className="absolute inset-0 bg-green-500 rounded-full opacity-20 animate-ping" />
+      </div>
+      <style jsx>{`
+        @keyframes floatToCart {
+          0% {
+            transform: scale(1) translateY(0);
+            opacity: 1;
           }
-          setSelectedLocation(locationName || "Yaba");
+          50% {
+            transform: scale(1.2) translateY(-20px);
+            opacity: 0.8;
+          }
+          100% {
+            transform: scale(0.3) translate(calc(100vw - 100px), -80vh);
+            opacity: 0;
+          }
         }
-      } catch (error) {
-        console.error("Error loading selected location:", error);
-      }
-    };
-    loadSelectedLocation();
-  }, []);
-
-  // Load cart from localStorage
-  useEffect(() => {
-    const loadCart = () => {
-      try {
-        const savedCart = localStorage.getItem("quickmarket_cart");
-        if (savedCart) {
-          setCart(JSON.parse(savedCart));
+        @keyframes bounce-subtle {
+          0%, 100% {
+            transform: translateY(0);
+          }
+          50% {
+            transform: translateY(-4px);
+          }
         }
-      } catch (error) {
-        console.error("Error loading cart:", error);
-      }
-    };
-    loadCart();
-  }, []);
+        .animate-bounce-subtle {
+          animation: bounce-subtle 0.5s ease-in-out;
+        }
+      `}</style>
+    </div>
+  )
+}
 
-  // Save cart to localStorage when it changes
-  useEffect(() => {
-    if (cart.length > 0) {
-      localStorage.setItem("quickmarket_cart", JSON.stringify(cart));
+function DashboardContent() {
+  const [products, setProducts] = useState<Product[]>([])
+  const [loading, setLoading] = useState(true)
+  const [categoriesLoading, setCategoriesLoading] = useState(true)
+  const [categories, setCategories] = useState<Category[]>([])
+  const [selectedCategory, setSelectedCategory] = useState("all")
+  const [searchQuery, setSearchQuery] = useState("")
+  const [isSearching, setIsSearching] = useState(false)
+  const [pagination, setPagination] = useState<Pagination>({
+    page: 1,
+    limit: 20,
+    total: 0,
+    totalPages: 1,
+    hasNextPage: false,
+    hasPreviousPage: false,
+  })
+  const [currentPage, setCurrentPage] = useState(1)
+  const [cartItemCount, setCartItemCount] = useState(0)
+  const [addingToCart, setAddingToCart] = useState<string | null>(null)
+  const [cartAnimations, setCartAnimations] = useState<Array<{ id: string; x: number; y: number }>>([])
+  const [cartBounce, setCartBounce] = useState(false)
+  
+  const { isLoggedIn, user } = useUserData()
+  const { toast } = useToast()
+  const router = useRouter()
+
+  // Use the location context
+  const { 
+    userLocation, 
+    isLoading: locationLoading, 
+    showLocationModal, 
+    setShowLocationModal,
+    setUserLocation 
+  } = useLocation()
+
+  const cartFetchInProgress = useRef(false)
+  const isMountedRef = useRef(false)
+  const abortControllerRef = useRef<AbortController | null>(null)
+
+  const orderWindowOpen = useMemo(() => true, [])
+
+  const fetchCategories = useCallback(async () => {
+    try {
+      setCategoriesLoading(true)
+      
+      const response = await productsApi.getAll({ limit: 1000 })
+      
+      if (response.success && response.data) {
+        const categoryMap = new Map<string, { name: string; count: number }>()
+        
+        response.data.forEach((product: any) => {
+          const categoryType = product.category_type || 'uncategorized'
+          const categoryName = formatCategoryName(categoryType)
+          
+          if (categoryMap.has(categoryType)) {
+            const existing = categoryMap.get(categoryType)!
+            categoryMap.set(categoryType, { ...existing, count: existing.count + 1 })
+          } else {
+            categoryMap.set(categoryType, { name: categoryName, count: 1 })
+          }
+        })
+
+        const categoriesArray: Category[] = [
+          { name: "All Items", slug: "all", productCount: response.pagination?.total || 0 }
+        ]
+
+        categoryMap.forEach((value, key) => {
+          categoriesArray.push({
+            name: value.name,
+            slug: key,
+            productCount: value.count
+          })
+        })
+
+        categoriesArray.sort((a, b) => {
+          if (a.slug === 'all') return -1
+          if (b.slug === 'all') return 1
+          return b.productCount - a.productCount
+        })
+
+        setCategories(categoriesArray)
+      }
+    } catch (error) {
+      console.error("Error fetching categories:", error)
+      // Fallback categories
+      setCategories([
+        { name: "All Items", slug: "all", productCount: 0 },
+        { name: "Poultry & Fish", slug: "poultry_fish", productCount: 0 },
+        { name: "Grains", slug: "grains", productCount: 0 },
+        { name: "Vegetables", slug: "vegetables", productCount: 0 },
+      ])
+    } finally {
+      setCategoriesLoading(false)
     }
-  }, [cart]);
+  }, [])
 
-  const isOrderWindowOpen = () => {
-    const today = new Date().getDay();
-    return today === 0 || today === 1 || today === 2 || true; // Sunday = 0, Monday = 1, Tuesday = 2
-  };
+  const formatCategoryName = (categoryType: string): string => {
+    const nameMap: Record<string, string> = {
+      'poultry_fish': 'Poultry & Fish',
+      'grains': 'Grains',
+      'vegetables': 'Vegetables',
+      'egg': 'Eggs',
+      'yam': 'Yam',
+      'fruit': 'Fruits',
+      'canned': 'Canned Products',
+      'uncategorized': 'Other'
+    }
+    return nameMap[categoryType] || categoryType.charAt(0).toUpperCase() + categoryType.slice(1)
+  }
 
-  const orderWindowOpen = isOrderWindowOpen();
-
-  // Prepare categories for display with "All Items" option
-  const displayCategories = [
-    {
-      name: "All Items",
-      slug: "all",
-      productCount: categories.reduce(
-        (total, cat) => total + cat.productCount,
-        0
-      ),
-    },
-    ...categories.map((cat) => ({
-      name: cat.name,
-      slug: cat.slug,
-      productCount: cat.productCount,
-    })),
-  ];
-
-  const handleAddToCart = (productId: string, quantity: number) => {
-    console.log("Dashboard handleAddToCart called:", productId, quantity);
-    const product = products.find((p) => p.id === productId);
-    if (!product) {
-      console.error("Product not found:", productId);
-      return;
+  const fetchCartCount = useCallback(async () => {
+    if (cartFetchInProgress.current || !isLoggedIn) {
+      return
     }
 
     try {
-      setCart((prevCart) => {
-        console.log("Previous cart:", prevCart);
-        const existingItem = prevCart.find(
-          (item) => item.productId === productId
-        );
-        let newCart;
-        if (existingItem) {
-          newCart = prevCart.map((item) =>
-            item.productId === productId
-              ? { ...item, quantity: item.quantity + quantity }
-              : item
-          );
-        } else {
-          newCart = [...prevCart, { productId, quantity, product }];
+      cartFetchInProgress.current = true
+      
+      const response = await ordersApi.getCartCount()
+
+      if (response.success && response.data) {
+        const count = response.data.total_items || response.data.count || 0
+        setCartItemCount(count)
+      } else {
+        setCartItemCount(0)
+      }
+    } catch (error: any) {
+      if (error.name !== 'AbortError') {
+        console.error("Error fetching cart count:", error)
+        setCartItemCount(0)
+      }
+    } finally {
+      cartFetchInProgress.current = false
+    }
+  }, [isLoggedIn])
+
+  const performSearch = useCallback(async (query: string) => {
+    if (!query.trim()) {
+      return null
+    }
+
+    try {
+      setIsSearching(true)
+      const response = await productsApi.search(query, 20)
+      
+      if (response.success && response.data) {
+        return response.data
+      }
+      return []
+    } catch (error) {
+      console.error("Search error:", error)
+      return []
+    } finally {
+      setIsSearching(false)
+    }
+  }, [])
+
+  const fetchProducts = useCallback(
+    async (page: number, category: string = "all", search: string = "") => {
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort()
+      }
+
+      abortControllerRef.current = new AbortController()
+
+      try {
+        setLoading(true)
+
+        if (search.trim()) {
+          const searchResults = await performSearch(search)
+          if (searchResults) {
+            const processedProducts = searchResults.map(processProduct)
+            setProducts(processedProducts)
+            setPagination({
+              page: 1,
+              limit: 20,
+              total: processedProducts.length,
+              totalPages: 1,
+              hasNextPage: false,
+              hasPreviousPage: false,
+            })
+            return
+          }
         }
 
-        console.log("New cart:", newCart);
-        console.log("Saving cart to localStorage:", newCart);
-        localStorage.setItem("quickmarket_cart", JSON.stringify(newCart));
-        return newCart;
-      });
+        const params: any = {
+          page,
+          limit: 20,
+        }
 
-      try {
-        addToast({
-          title: "Added to cart",
-          description: `${quantity}kg of ${product.name} added to your cart.`,
-        });
-      } catch (toastError) {
-        console.error("Toast error:", toastError);
-        console.log("Item added to cart successfully (toast failed)");
+        if (category !== "all") {
+          params.category_type = category
+        }
+
+        const response = await productsApi.getAll(params)
+
+        if (response.success && response.data) {
+          const processedProducts = response.data.map(processProduct)
+          setProducts(processedProducts)
+          setPagination(
+            response.pagination || {
+              page,
+              limit: 20,
+              total: processedProducts.length,
+              totalPages: 1,
+              hasNextPage: false,
+              hasPreviousPage: false,
+            }
+          )
+        } else {
+          setProducts([])
+          toast({
+            title: "Error",
+            description: response.error || "Failed to load products",
+            variant: "destructive",
+          })
+        }
+      } catch (error: any) {
+        if (error.name !== 'AbortError') {
+          console.error("Fetch error:", error)
+          setProducts([])
+          toast({
+            title: "Error",
+            description: "Failed to load products. Please refresh the page.",
+            variant: "destructive",
+          })
+        }
+      } finally {
+        setLoading(false)
       }
-    } catch (error) {
-      console.error("Error adding to cart:", error);
-      try {
-        addToast({
-          type: "error",
-          description: "Failed to add item to cart. Please try again.",
-          title: "Cart error",
-        });
-      } catch (toastError) {
-        console.error("Toast error in catch block:", toastError);
+    },
+    [performSearch, toast]
+  )
+
+  const processProduct = (product: any): Product => {
+    const availablePurchaseOptions = product.available_purchase_options || 
+      product.product_purchase_options?.filter((po: PurchaseOption) => po.is_available) || []
+
+    const prices = availablePurchaseOptions.map((po: PurchaseOption) => parseFloat(po.price as any))
+    const minPrice = prices.length > 0 ? Math.min(...prices) : product.base_price
+    const maxPrice = prices.length > 0 ? Math.max(...prices) : product.base_price
+
+    return {
+      id: product.id,
+      name: product.name,
+      slug: product.slug,
+      short_description: product.short_description,
+      main_image_url: product.main_image_url,
+      base_price: product.base_price,
+      is_heavy: product.is_heavy,
+      supports_grinding: product.supports_grinding,
+      availability_status: product.availability_status,
+      featured: product.featured,
+      category_type: product.category_type,
+      product_purchase_options: product.product_purchase_options || [],
+      available_purchase_options: availablePurchaseOptions,
+      categories: product.categories || { name: "Uncategorized", slug: "uncategorized" },
+      min_price: minPrice,
+      max_price: maxPrice,
+      price_range: formatPriceRange(minPrice, maxPrice),
+    }
+  }
+
+  useEffect(() => {
+    if (!isMountedRef.current) {
+      isMountedRef.current = true
+      
+      fetchCategories()
+      if (isLoggedIn) {
+        fetchCartCount()
+      }
+      fetchProducts(1, "all", "")
+    }
+
+    return () => {
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort()
       }
     }
-  };
+  }, [fetchCategories, fetchCartCount, fetchProducts, isLoggedIn])
 
-  const handleSearch = (query: string) => {
-    setSearchQuery(query);
-  };
+  useEffect(() => {
+    if (isMountedRef.current) {
+      fetchProducts(currentPage, selectedCategory, searchQuery)
+    }
+  }, [currentPage, selectedCategory, searchQuery, fetchProducts])
 
-  const getTotalCartItems = () => {
-    return cart.reduce((total, item) => total + item.quantity, 0);
-  };
+  useEffect(() => {
+    if (!isLoggedIn) return
 
-  const getTotalCartValue = () => {
-    return cart.reduce(
-      (total, item) => total + item.product.pricePerKg * item.quantity,
-      0
-    );
-  };
+    const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        fetchCartCount()
+      }
+    }
+
+    const handleFocus = () => {
+      fetchCartCount()
+    }
+
+    document.addEventListener("visibilitychange", handleVisibilityChange)
+    window.addEventListener("focus", handleFocus)
+
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange)
+      window.removeEventListener("focus", handleFocus)
+    }
+  }, [fetchCartCount, isLoggedIn])
+
+  useEffect(() => {
+    if (cartAnimations.length > 0) {
+      const timer = setTimeout(() => {
+        setCartAnimations([])
+      }, 650)
+      return () => clearTimeout(timer)
+    }
+  }, [cartAnimations])
+
+  const triggerCartBounce = useCallback(() => {
+    setCartBounce(true)
+    setTimeout(() => setCartBounce(false), 600)
+  }, [])
+
+  const handleAddToCart = async (productId: string, quantity: number, purchaseOptionId?: string, event?: React.MouseEvent) => {
+    const authToken = localStorage.getItem("auth_token")
+    
+    if (!authToken) {
+      toast({
+        title: "Authentication Required",
+        description: "Please log in to add items to your cart.",
+        variant: "destructive",
+      })
+      router.push("/auth/login")
+      return
+    }
+
+    const product = products.find((p) => p.id === productId)
+    if (!product) {
+      toast({
+        title: "Error",
+        description: "Product not found.",
+        variant: "destructive",
+      })
+      return
+    }
+
+    const clickX = event?.clientX || window.innerWidth / 2
+    const clickY = event?.clientY || window.innerHeight / 2
+
+    try {
+      setAddingToCart(productId)
+
+      const selectedPurchaseOptionId = purchaseOptionId || product.available_purchase_options[0]?.id
+
+      if (!selectedPurchaseOptionId) {
+        toast({
+          title: "Error",
+          description: "No purchase options available for this product.",
+          variant: "destructive",
+        })
+        return
+      }
+
+      const selectedPurchaseOption = product.available_purchase_options.find((po) => po.id === selectedPurchaseOptionId)
+
+      const response = await ordersApi.addToCart({
+        product_id: productId,
+        purchase_option_id: selectedPurchaseOptionId,
+        quantity: quantity,
+        needs_grinding: product.supports_grinding && product.category_type === 'poultry_fish',
+      })
+
+      if (response.success) {
+        const cartItem = response.data?.cart_item
+        const productName = cartItem?.products?.name || product.name
+        const purchaseOptionData = cartItem?.product_purchase_options
+        const optionName = purchaseOptionData?.measurement_units?.display_name || selectedPurchaseOption?.measurement_units?.display_name || 'Unit'
+        
+        setCartAnimations([...cartAnimations, { id: `${Date.now()}`, x: clickX, y: clickY }])
+        triggerCartBounce()
+        
+        setCartItemCount(prev => prev + quantity)
+        
+        setTimeout(() => {
+          fetchCartCount()
+        }, 100)
+        
+        toast({
+          title: "Added to cart!",
+          description: `${quantity} ${optionName}${quantity > 1 ? "s" : ""} of ${productName} added to your cart.`,
+        })
+      } else {
+        throw new Error(response.error || "Failed to add to cart")
+      }
+    } catch (error: any) {
+      console.error("Error adding to cart:", error)
+      
+      fetchCartCount()
+      
+      if (error?.message?.includes("401") || error?.message?.includes("Unauthorized")) {
+        toast({
+          title: "Session Expired",
+          description: "Your session has expired. Please log in again.",
+          variant: "destructive",
+        })
+        localStorage.removeItem("auth_token")
+        router.push("/auth/login")
+      } else if (error?.message?.includes("out of stock") || error?.message?.includes("stock")) {
+        toast({
+          title: "Out of Stock",
+          description: "This product is currently out of stock.",
+          variant: "destructive",
+        })
+      } else {
+        toast({
+          title: "Cart Error",
+          description: error?.message || "Failed to add item to cart. Please try again.",
+          variant: "destructive",
+        })
+      }
+    } finally {
+      setAddingToCart(null)
+    }
+  }
+
+  const handleSearch = useCallback((query: string) => {
+    setSearchQuery(query)
+  }, [])
+
+  const handlePageChange = useCallback((newPage: number) => {
+    if (newPage >= 1 && newPage <= pagination.totalPages) {
+      setCurrentPage(newPage)
+      window.scrollTo({ top: 0, behavior: "smooth" })
+    }
+  }, [pagination.totalPages])
+
+  const handleCategoryChange = useCallback((categorySlug: string) => {
+    setSelectedCategory(categorySlug)
+    setCurrentPage(1)
+    setSearchQuery("")
+  }, [])
+
+  const handleLocationSelect = (locationSlug: string) => {
+    const locationName = locationSlug.split('-').map(word => 
+      word.charAt(0).toUpperCase() + word.slice(1)
+    ).join(' ')
+    
+    const location = {
+      slug: locationSlug,
+      name: locationName
+    }
+    setUserLocation(location)
+    
+    // Refresh products for the new location if needed
+    fetchProducts(currentPage, selectedCategory, searchQuery)
+  }
+
+  const handleLocationChange = () => {
+    setShowLocationModal(true)
+  }
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Navigation */}
-      <DashboardNavbar
-        selectedLocation={selectedLocation}
-        cartItemCount={getTotalCartItems()}
+      {/* Location Checking Overlay */}
+      {locationLoading && (
+        <div className="fixed inset-0 bg-background/80 backdrop-blur-sm flex items-center justify-center z-50">
+          <div className="text-center bg-white rounded-lg p-8 shadow-lg">
+            <Loader2 className="h-8 w-8 animate-spin mx-auto mb-4 text-primary" />
+            <p className="text-lg font-medium">Checking your location...</p>
+            <p className="text-sm text-muted-foreground mt-2">Setting up your shopping experience</p>
+          </div>
+        </div>
+      )}
+
+      <DashboardNavbar 
+        selectedLocation={userLocation?.name || "Select Location"} 
+        cartItemCount={cartItemCount} 
+        onSearch={handleSearch}
+        cartBounce={cartBounce}
+        onLocationChange={handleLocationChange}
       />
 
+      {/* Location Modal */}
+      <LocationModal
+        isOpen={showLocationModal}
+        onClose={() => setShowLocationModal(false)}
+        onLocationSelect={handleLocationSelect}
+      />
+
+      {cartAnimations.map((anim) => (
+        <CartFloatingIcon key={anim.id} position={{ x: anim.x, y: anim.y }} />
+      ))}
+
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        {/* Hero/Welcome Section */}
-        <div className="mb-8">
+        {/* Show location prompt if user hasn't set location */}
+        {!locationLoading && !userLocation && (
+          <div className="mb-6 p-4 bg-blue-50 border border-blue-200 rounded-lg animate-fade-in">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-3">
+                <MapPin className="h-5 w-5 text-blue-600" />
+                <div>
+                  <p className="font-medium text-blue-900">Select your location</p>
+                  <p className="text-sm text-blue-700">Choose where you want your groceries delivered</p>
+                </div>
+              </div>
+              <Button 
+                onClick={handleLocationChange}
+                size="sm"
+                className="bg-blue-600 hover:bg-blue-700"
+              >
+                Select Location
+              </Button>
+            </div>
+          </div>
+        )}
+
+        <div className="mb-8 animate-fade-in">
           <div className="text-center mb-6">
             <h1 className="text-3xl md:text-4xl font-bold text-foreground mb-2">
-              Welcome to Quick Market - {selectedLocation}
+              Welcome to Quick Market{userLocation && ` - ${userLocation.name}`}
             </h1>
             <div className="flex items-center justify-center space-x-2 mb-4">
               <Clock className="h-5 w-5 text-primary" />
               {orderWindowOpen ? (
-                <Badge
-                  variant="default"
-                  className="bg-green-600 hover:bg-green-700"
-                >
+                <Badge variant="default" className="bg-green-600 hover:bg-green-700 transition-all">
                   Order window is OPEN - Place orders now!
                 </Badge>
               ) : (
-                <Badge variant="secondary">
-                  Order window CLOSED - Next window opens Sunday
-                </Badge>
+                <Badge variant="secondary" className="transition-all">Order window CLOSED - Next window opens Sunday</Badge>
               )}
             </div>
-            {/* 🔥 CHANGE: Bold + highlighted section */}
-            <div className="flex flex-wrap items-center justify-center gap-4 text-sm bg-yellow-100 px-4 py-2 rounded-md font-bold text-yellow-900">
+            <div className="flex flex-wrap items-center justify-center gap-4 text-sm bg-yellow-100 px-4 py-2 rounded-md font-bold text-yellow-900 transition-all hover:shadow-md">
               <div className="flex items-center space-x-1">
                 <MapPin className="h-4 w-4" />
                 <span>Serving 5 Lagos Areas</span>
@@ -290,140 +664,58 @@ export default function DashboardPage() {
               </div>
             </div>
           </div>
+          
           {isLoggedIn && user && !user.emailVerified && (
-            <div className="flex flex-wrap items-center justify-center gap-4 text-sm bg-red-100 px-4 py-2 rounded-md font-bold text-red-900">
-              <p className="font-medium text-center">
-                Please verify your email address to place orders.
-              </p>
-              <Link href={"/auth/verify"}>Send Email</Link>
+            <div className="flex flex-wrap items-center justify-center gap-4 text-sm bg-red-100 px-4 py-2 rounded-md font-bold text-red-900 animate-slide-in">
+              <p className="font-medium text-center">Please verify your email address to place orders.</p>
+              <Link href={"/auth/verify"} className="underline hover:text-red-700 transition-colors">Send Email</Link>
             </div>
-          )}
-
-          {/* Order Window Reminder Banner */}
-          {!orderWindowOpen && (
-            <Card className="bg-yellow-50 border-yellow-200 mb-6">
-              <CardContent className="p-4">
-                <div className="flex items-center space-x-2 text-yellow-800">
-                  <Clock className="h-5 w-5" />
-                  <p className="font-medium">
-                    Order window is currently closed. You can browse products
-                    but cannot place orders until Sunday.
-                  </p>
-                </div>
-              </CardContent>
-            </Card>
           )}
         </div>
 
-        {/* Subscription Status & Slot Management */}
-        {isLoggedIn && user && subscription && (
-          <div className="mb-8">
-            <Card className="bg-gradient-to-r from-primary/5 to-primary/10 border-primary/20">
-              <CardContent className="p-6">
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-lg font-semibold text-foreground">
-                    {subscription?.status}
-                  </h3>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => router.push("/subscribe")}
-                  >
-                    Upgrade Plan
-                  </Button>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div className="text-center">
-                    <div className="text-2xl font-bold text-primary">
-                      {subscription?.totalSlots}
-                    </div>
-                    <div className="text-sm text-muted-foreground">
-                      Total Delivery Slots
-                    </div>
-                  </div>
-                  <div className="text-center">
-                    <div className="text-2xl font-bold text-green-600">
-                      {subscription?.slotsUsed}
-                    </div>
-                    <div className="text-sm text-muted-foreground">
-                      Delivery Slots Used
-                    </div>
-                  </div>
-                  <div className="text-center">
-                    <div className="text-2xl font-bold text-orange-600">
-                      {subscription?.slotsRemaining}
-                    </div>
-                    <div className="text-sm text-muted-foreground">
-                      Delivery Slots Remaining
-                    </div>
-                  </div>
-                </div>
-                <div className="mt-4">
-                  <div className="flex justify-between text-sm text-muted-foreground mb-1">
-                    <span>Delivery Slot Usage</span>
-                    <span>
-                      {subscription?.slotsUsed}/{subscription?.totalSlots} slots
-                    </span>
-                  </div>
-                  <div className="w-full bg-secondary rounded-full h-2">
-                    <div
-                      className="bg-primary h-2 rounded-full"
-                      style={{
-                        width: `${
-                          subscription?.totalSlots
-                            ? Math.round(
-                                (subscription.slotsUsed /
-                                  subscription.totalSlots) *
-                                  100
-                              )
-                            : 0
-                        }%`,
-                      }}
-                    ></div>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+        <div className="mb-8 animate-slide-in">
+          <div className="flex space-x-2 overflow-x-auto pb-2 scrollbar-hide">
+            {categoriesLoading ? (
+              Array.from({ length: 5 }).map((_, i) => (
+                <Skeleton key={i} className="h-9 w-32 flex-shrink-0" />
+              ))
+            ) : (
+              categories.map((category) => (
+                <Button
+                  key={category.slug}
+                  variant={selectedCategory === category.slug ? "default" : "outline"}
+                  onClick={() => handleCategoryChange(category.slug)}
+                  className="whitespace-nowrap flex items-center gap-2 transition-all hover:scale-105"
+                  size="sm"
+                >
+                  {category.name}
+                  <Badge variant="secondary" className="text-xs">
+                    {category.productCount}
+                  </Badge>
+                </Button>
+              ))
+            )}
+          </div>
+        </div>
+
+        {searchQuery && (
+          <div className="mb-4 text-sm text-muted-foreground animate-fade-in">
+            {isSearching ? (
+              <span>Searching for "{searchQuery}"...</span>
+            ) : (
+              <span>
+                Showing results for "{searchQuery}" 
+                {products.length > 0 && ` (${products.length} ${products.length === 1 ? 'product' : 'products'})`}
+              </span>
+            )}
           </div>
         )}
 
-        {/* Category Filter Section */}
         <div className="mb-8">
-          <div className="flex space-x-2 overflow-x-auto pb-2">
-            {categoriesLoading
-              ? // Skeleton loading for categories
-                Array.from({ length: 6 }).map((_, i) => (
-                  <Skeleton key={i} className="h-10 w-24 rounded-md" />
-                ))
-              : displayCategories
-                  .filter((category) => category.productCount > 0)
-                  .map((category) => (
-                    <Button
-                      key={category.slug}
-                      variant={
-                        selectedCategory === category.name
-                          ? "default"
-                          : "outline"
-                      }
-                      onClick={() => setSelectedCategory(category.slug)}
-                      className="whitespace-nowrap flex items-center gap-2"
-                      size="sm"
-                    >
-                      {category.name}
-                      <Badge variant="secondary" className="text-xs">
-                        {category.productCount}
-                      </Badge>
-                    </Button>
-                  ))}
-          </div>
-        </div>
-
-        {/* Product Grid */}
-        <div className="mb-8">
-          {loading ? (
+          {loading || isSearching ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
               {Array.from({ length: 8 }).map((_, i) => (
-                <Card key={i}>
+                <Card key={i} className="animate-pulse">
                   <CardContent className="p-4">
                     <Skeleton className="aspect-square mb-3 rounded-lg" />
                     <Skeleton className="h-4 mb-2" />
@@ -437,42 +729,201 @@ export default function DashboardPage() {
                 </Card>
               ))}
             </div>
-          ) : products && products.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-              {products.map((product) => (
-                <ProductCard
-                  key={product.id}
-                  product={product}
-                  onAddToCart={handleAddToCart}
-                  isOrderWindowOpen={orderWindowOpen}
-                />
-              ))}
-            </div>
+          ) : products.length > 0 ? (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                {products.map((product, index) => (
+                  <div
+                    key={product.id}
+                    className="animate-fade-in-up"
+                    style={{ animationDelay: `${index * 50}ms` }}
+                  >
+                    <ProductCard
+                      product={product}
+                      selectedLocation={userLocation?.name || "Select Location"}
+                      onAddToCart={handleAddToCart}
+                      isOrderWindowOpen={orderWindowOpen}
+                      isAddingToCart={addingToCart === product.id}
+                    />
+                  </div>
+                ))}
+              </div>
+
+              {!searchQuery && pagination.totalPages > 1 && (
+                <div className="mt-8 flex items-center justify-center gap-2 animate-fade-in">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handlePageChange(currentPage - 1)}
+                    disabled={!pagination.hasPreviousPage}
+                    className="transition-all hover:scale-105"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                    Previous
+                  </Button>
+
+                  <div className="flex items-center gap-1">
+                    {Array.from({ length: pagination.totalPages }, (_, i) => i + 1)
+                      .filter((page) => {
+                        const distance = Math.abs(page - currentPage)
+                        return distance === 0 || distance === 1 || page === 1 || page === pagination.totalPages
+                      })
+                      .map((page, index, array) => {
+                        const showEllipsis = index > 0 && page - array[index - 1] > 1
+                        return (
+                          <div key={page} className="flex items-center">
+                            {showEllipsis && <span className="px-2 text-muted-foreground">...</span>}
+                            <Button
+                              variant={page === currentPage ? "default" : "outline"}
+                              size="sm"
+                              onClick={() => handlePageChange(page)}
+                              className="w-10 transition-all hover:scale-105"
+                            >
+                              {page}
+                            </Button>
+                          </div>
+                        )
+                      })}
+                  </div>
+
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handlePageChange(currentPage + 1)}
+                    disabled={!pagination.hasNextPage}
+                    className="transition-all hover:scale-105"
+                  >
+                    Next
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
+                </div>
+              )}
+
+              <div className="mt-4 text-center text-sm text-muted-foreground animate-fade-in">
+                Showing {products.length} of {pagination.total} products
+              </div>
+            </>
           ) : (
-            <div className="text-center py-12">
+            <div className="text-center py-12 animate-fade-in">
               <div className="text-muted-foreground mb-4">
                 <Users className="h-12 w-12 mx-auto mb-4" />
                 <p className="text-lg">No products found</p>
-                <p className="text-sm">
-                  Try adjusting your search or category filter
-                </p>
+                {searchQuery ? (
+                  <p className="text-sm">No results for "{searchQuery}". Try a different search term.</p>
+                ) : (
+                  <p className="text-sm">Try adjusting your category filter</p>
+                )}
               </div>
+              {searchQuery && (
+                <Button 
+                  variant="outline" 
+                  onClick={() => setSearchQuery("")}
+                  className="mt-4"
+                >
+                  Clear Search
+                </Button>
+              )}
             </div>
           )}
         </div>
       </div>
 
-      {/* Floating Cart Button (Mobile) */}
-      {getTotalCartItems() > 0 && (
-        <div className="fixed bottom-4 left-4 right-4 md:hidden">
-          <Button className="w-full h-12 text-base font-semibold shadow-lg">
+      {cartItemCount > 0 && (
+        <div className="fixed bottom-4 left-4 right-4 md:hidden z-50 animate-slide-up">
+          <Button 
+            className="w-full h-12 text-base font-semibold shadow-lg transition-all hover:scale-105 active:scale-95" 
+            onClick={() => router.push("/cart")}
+          >
             <ShoppingCart className="h-5 w-5 mr-2" />
-            View Cart ({getTotalCartItems()} items) - ₦
-            {getTotalCartValue().toLocaleString()}
+            View Cart ({cartItemCount} items)
           </Button>
         </div>
       )}
-      <ToastContainer toasts={toasts} onClose={removeToast} />
+
+      <style jsx global>{`
+        @keyframes fade-in {
+          from {
+            opacity: 0;
+          }
+          to {
+            opacity: 1;
+          }
+        }
+
+        @keyframes slide-in {
+          from {
+            opacity: 0;
+            transform: translateY(-10px);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+
+        @keyframes fade-in-up {
+          from {
+            opacity: 0;
+            transform: translateY(20px);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+
+        @keyframes slide-up {
+          from {
+            opacity: 0;
+            transform: translateY(100%);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+
+        .animate-fade-in {
+          animation: fade-in 0.3s ease-out;
+        }
+
+        .animate-slide-in {
+          animation: slide-in 0.4s ease-out;
+        }
+
+        .animate-fade-in-up {
+          animation: fade-in-up 0.4s ease-out forwards;
+          opacity: 0;
+        }
+
+        .animate-slide-up {
+          animation: slide-up 0.3s ease-out;
+        }
+
+        .scrollbar-hide {
+          -ms-overflow-style: none;
+          scrollbar-width: none;
+        }
+
+        .scrollbar-hide::-webkit-scrollbar {
+          display: none;
+        }
+      `}</style>
     </div>
-  );
+  )
+}
+
+const formatPriceRange = (min: number, max: number) => {
+  if (min === max) {
+    return `₦${min.toLocaleString()}`
+  }
+  return `₦${min.toLocaleString()} - ₦${max.toLocaleString()}`
+}
+
+export default function DashboardPage() {
+  return (
+    <ProtectedRoute>
+      <DashboardContent />
+    </ProtectedRoute>
+  )
 }

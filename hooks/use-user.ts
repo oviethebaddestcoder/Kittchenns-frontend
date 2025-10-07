@@ -1,6 +1,6 @@
-// hooks/useUserData.ts
+// hooks/use-user.ts
 import { useState, useEffect, useCallback, useRef } from 'react';
-import useCrypto from './use-crypto';
+import { auth } from '@/lib/auth';
 import { useToast } from './use-toast';
 
 interface Subscription {
@@ -32,13 +32,14 @@ interface User {
     location: string;
     emailVerified: boolean;
     createdAt: string;
+    name?: string;
     subscription: Subscription | null;
 }
 
 interface UserDataHook {
     user: User | null;
     isLoggedIn: boolean;
-    loading: boolean;
+    isLoading: boolean;
     error: string | null;
     subscription: Subscription | null;
     refetch: () => Promise<void>;
@@ -54,7 +55,6 @@ interface UserCache {
 }
 
 const CACHE_DURATION = 10 * 60 * 1000; // 10 minutes in milliseconds
-const RETRY_INTERVAL = 60 * 1000; // 1 minute in milliseconds
 
 // Global cache to share across components
 let globalUserCache: UserCache | null = null;
@@ -62,18 +62,29 @@ let globalUserCache: UserCache | null = null;
 export const useUserData = (): UserDataHook => {
     const [user, setUser] = useState<User | null>(null);
     const [subscription, setSubscription] = useState<Subscription | null>(null);
-    const [loading, setLoading] = useState(true);
+    const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
-    const retryTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-    const isLoggedIn = useCrypto.hasStoredData();
+    
+    const [isLoggedIn, setIsLoggedIn] = useState(false);
     const { addToast } = useToast();
 
-    // Cleanup retry timeouts on unmount
-    const cleanupRetry = useCallback(() => {
-        if (retryTimeoutRef.current) {
-            clearTimeout(retryTimeoutRef.current);
-            retryTimeoutRef.current = null;
-        }
+    // Check login status on mount and when storage changes
+    useEffect(() => {
+        const checkLoginStatus = () => {
+            const loggedIn = auth.isAuthenticated();
+            setIsLoggedIn(loggedIn);
+        };
+
+        checkLoginStatus();
+
+        // Listen for storage changes (multi-tab sync)
+        window.addEventListener('storage', checkLoginStatus);
+        window.addEventListener('focus', checkLoginStatus);
+
+        return () => {
+            window.removeEventListener('storage', checkLoginStatus);
+            window.removeEventListener('focus', checkLoginStatus);
+        };
     }, []);
 
     const clearCache = useCallback(() => {
@@ -81,55 +92,50 @@ export const useUserData = (): UserDataHook => {
     }, []);
 
     const logout = useCallback(() => {
-        useCrypto.clearStoredData();
+        // Clear all storage
+        auth.removeToken();
+        document.cookie = 'auth_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+        
         clearCache();
-        cleanupRetry();
         setUser(null);
         setSubscription(null);
         setError(null);
-    }, [clearCache, cleanupRetry]);
+        setIsLoggedIn(false);
+    }, [clearCache]);
 
-    const fetchSubscription = useCallback(async (token: string): Promise<Subscription | null> => {
-        try {
-            const response = await fetch(process.env.NEXT_PUBLIC_API_BASE_URL + "/api/subscriptions/current", {
-                method: "GET",
-                headers: {
-                    Authorization: `Bearer ${token}`,
-                    "Content-Type": "application/json",
-                },
-            });
-
-            if (response.ok) {
-                const subscriptionData = await response.json();
-                return subscriptionData.subscription || null;
-            } else if (response.status === 401) {
-                throw new Error('Authentication failed');
-            } else {
-                console.warn('Failed to fetch subscription:', response.statusText);
-                throw new Error(`Subscription fetch failed: ${response.statusText}`);
-            }
-        } catch (error) {
-            console.warn('Error fetching subscription:', error);
-            throw error; // Re-throw to handle in main function
+    const createMockUserFromToken = useCallback((): User | null => {
+        const token = auth.getToken();
+        
+        if (!token) {
+            return null;
         }
-    }, []);
 
-    const scheduleRetry = useCallback((retryFunction: () => void) => {
-        cleanupRetry(); // Clear any existing retry
-        retryTimeoutRef.current = setTimeout(retryFunction, RETRY_INTERVAL);
-    }, [cleanupRetry]);
+        // Return a minimal mock user object
+        // You can customize this based on what your pages need
+        return {
+            id: 'user-id',
+            email: 'user@example.com',
+            firstName: 'User',
+            lastName: '',
+            phone: '',
+            location: '',
+            emailVerified: true,
+            createdAt: new Date().toISOString(),
+            name: 'User',
+            subscription: null
+        };
+    }, []);
 
     const fetchUserData = useCallback(async (isRetry = false): Promise<void> => {
         if (!isLoggedIn) {
-            cleanupRetry();
             setUser(null);
             setSubscription(null);
-            setLoading(false);
+            setIsLoading(false);
             setError(null);
             return;
         }
 
-        // Check cache first (if not a retry attempt)
+        // Check cache first
         if (!isRetry && globalUserCache) {
             const now = Date.now();
             const cacheAge = now - globalUserCache.timestamp;
@@ -137,186 +143,85 @@ export const useUserData = (): UserDataHook => {
             if (cacheAge < CACHE_DURATION) {
                 setUser(globalUserCache.user);
                 setSubscription(globalUserCache.subscription);
-                setLoading(false);
+                setIsLoading(false);
                 setError(null);
                 return;
             } else {
-                // Cache expired, clear it
                 clearCache();
             }
         }
 
-        setLoading(true);
+        setIsLoading(true);
         if (!isRetry) {
             setError(null);
         }
 
         try {
-            // First get user data and token from crypto
-            const cryptoData = await useCrypto.retrieveUserData();
+            const token = auth.getToken();
 
-            // Check if cryptoData has the expected structure
-            if (cryptoData && typeof cryptoData === "object") {
-                const { user: tempUserData, token } = cryptoData;
+            if (!token) {
+                throw new Error('No authentication token found');
+            }
 
-                // Temporarily set the user data from crypto if we don't have cache
-                if (tempUserData && !globalUserCache) {
-                    setUser(tempUserData);
-                }
+            // Create mock user without API calls
+            const mockUser = createMockUserFromToken();
 
-                // If we have a token, fetch real-time user data from API
-                if (token && typeof token === "string") {
-                    // Fetch user profile and subscription in parallel
-                    const [profileResponse, subscriptionData] = await Promise.all([
-                        fetch(process.env.NEXT_PUBLIC_API_BASE_URL + "/api/users/profile", {
-                            method: "GET",
-                            headers: {
-                                Authorization: `Bearer ${token}`,
-                                "Content-Type": "application/json",
-                            },
-                        }),
-                        fetchSubscription(token).catch(error => {
-                            console.warn('Subscription fetch failed, continuing with user data:', error);
-                            return null; // Continue even if subscription fails
-                        })
-                    ]);
+            if (mockUser) {
+                setUser(mockUser);
+                setSubscription(null);
+                setError(null);
 
-                    if (profileResponse.ok) {
-                        const realTimeUserData = await profileResponse.json();
-
-                        if (realTimeUserData.user) {
-                            // Update user with real-time data from API
-                            const userData = realTimeUserData.user;
-
-                            // Merge subscription data from separate endpoint
-                            const userWithSubscription = {
-                                ...userData,
-                                subscription: subscriptionData
-                            };
-
-                            setUser(userWithSubscription);
-                            setSubscription(subscriptionData);
-                            setError(null);
-                            cleanupRetry(); // Clear any retry timeouts on success
-
-                            // Update cache
-                            globalUserCache = {
-                                user: userWithSubscription,
-                                subscription: subscriptionData,
-                                timestamp: Date.now()
-                            };
-                        } else {
-                            // No user data in response - trigger logout
-                            throw new Error('User not found in response');
-                        }
-                    } else if (profileResponse.status === 401) {
-                        // Unauthorized - trigger logout
-                        throw new Error('Authentication failed');
-                    } else {
-                        throw new Error(`HTTP ${profileResponse.status}: ${profileResponse.statusText}`);
-                    }
-                } else {
-                    throw new Error('Invalid token');
-                }
+                // Update cache
+                globalUserCache = {
+                    user: mockUser,
+                    subscription: null,
+                    timestamp: Date.now()
+                };
             } else {
-                throw new Error('Invalid user data structure from crypto');
+                throw new Error('Failed to create user session');
             }
         } catch (error) {
-            console.error("Error fetching user data:", error);
+            console.error("Error loading user session:", error);
 
             const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
             setError(errorMessage);
 
-            // If it's an authentication error or user not found, trigger logout
-            if (errorMessage.includes('Authentication failed') ||
-                errorMessage.includes('User not found') ||
-                errorMessage.includes('Invalid token')) {
-                addToast({
-                    title: "Session Expired",
-                    description: "Please log in again",
-                    type: "error",
-                });
+            if (errorMessage.includes('No authentication token')) {
                 logout();
-            } else {
-                // Network or other error - schedule indefinite retry
-                console.log(`Scheduling retry in ${RETRY_INTERVAL / 1000} seconds...`);
-                scheduleRetry(() => {
-                    console.log('Retrying user data fetch...');
-                    fetchUserData(true);
-                });
             }
         } finally {
-            setLoading(false);
+            setIsLoading(false);
         }
-    }, [isLoggedIn, logout, addToast, clearCache, cleanupRetry, fetchSubscription, scheduleRetry]);
+    }, [isLoggedIn, logout, clearCache, createMockUserFromToken]);
 
     const refetchSubscription = useCallback(async (): Promise<void> => {
-        if (!isLoggedIn) return;
-
-        try {
-            const cryptoData = await useCrypto.retrieveUserData();
-            if (cryptoData && cryptoData.token) {
-                const subscriptionData = await fetchSubscription(cryptoData.token);
-                setSubscription(subscriptionData);
-
-                // Update user object with new subscription data
-                if (user) {
-                    const updatedUser = { ...user, subscription: subscriptionData };
-                    setUser(updatedUser);
-
-                    // Update cache
-                    if (globalUserCache) {
-                        globalUserCache = {
-                            ...globalUserCache,
-                            user: updatedUser,
-                            subscription: subscriptionData,
-                            timestamp: Date.now()
-                        };
-                    }
-                }
-
-                cleanupRetry(); // Clear retries on success
-            }
-        } catch (error) {
-            console.error('Error refetching subscription:', error);
-
-            // Schedule indefinite retry for subscription
-            scheduleRetry(() => {
-                console.log('Retrying subscription fetch...');
-                refetchSubscription();
-            });
-        }
-    }, [isLoggedIn, user, fetchSubscription, cleanupRetry, scheduleRetry, addToast]);
+        // No-op: doesn't call API anymore
+        console.log('Subscription refetch skipped (no API calls)');
+    }, []);
 
     const refetch = useCallback(async (): Promise<void> => {
-        cleanupRetry(); // Clear any ongoing retries
-        clearCache(); // Clear cache to force fresh fetch
+        clearCache();
         await fetchUserData();
-    }, [fetchUserData, clearCache, cleanupRetry]);
+    }, [fetchUserData, clearCache]);
 
     useEffect(() => {
         fetchUserData();
-
-        // Cleanup on unmount
-        return () => {
-            cleanupRetry();
-        };
-    }, [fetchUserData, cleanupRetry]);
+    }, [fetchUserData]);
 
     // Effect to handle logout when isLoggedIn becomes false
     useEffect(() => {
         if (!isLoggedIn) {
-            cleanupRetry();
             setUser(null);
             setSubscription(null);
             setError(null);
         }
-    }, [isLoggedIn, cleanupRetry]);
+    }, [isLoggedIn]);
 
     return {
         user,
         isLoggedIn,
-        loading,
+        loading: isLoading,
+        isLoading,
         error,
         subscription,
         refetch,
