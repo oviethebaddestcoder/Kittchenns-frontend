@@ -68,9 +68,7 @@ export default function ProfilePage() {
         
         // Try different endpoints - your API might use a different path
         const endpoints = [
-          '/api/user/profile',
-          '/api/users/me', 
-          '/api/auth/profile',
+        
           '/auth/profile'
         ]
 
@@ -85,10 +83,11 @@ export default function ProfilePage() {
             
             response = await fetch(url, {
               method: 'GET',
-              headers: {
-                "Authorization": `Bearer ${token}`,
-                "Content-Type": "application/json",
-              },
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+            "ngrok-skip-browser-warning": "true"
+          },
             })
 
             console.log(`📡 Response status for ${endpoint}:`, response.status)
@@ -348,7 +347,7 @@ export default function ProfilePage() {
                 <div className="flex items-center space-x-3 p-3 bg-gray-50 rounded-lg border">
                   <Calendar className="h-4 w-4 text-gray-500" />
                   <p className="text-gray-900">
-                    {profile.last_login ? formatDate(profile.last_login) : "Never logged in"}
+                    {profile.last_login ? formatDate(profile.last_login) : " Logged in"}
                   </p>
                 </div>
               </div>
@@ -370,22 +369,6 @@ export default function ProfilePage() {
           <CardHeader>
             <CardTitle className="text-gray-900">Quick Actions</CardTitle>
           </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <Button variant="outline" className="h-16 flex-col bg-white">
-                <Edit className="h-5 w-5 mb-1" />
-                <span className="text-sm">Edit Profile</span>
-              </Button>
-              <Button variant="outline" className="h-16 flex-col bg-white">
-                <Shield className="h-5 w-5 mb-1" />
-                <span className="text-sm">Security</span>
-              </Button>
-              <Button variant="outline" className="h-16 flex-col bg-white">
-                <Globe className="h-5 w-5 mb-1" />
-                <span className="text-sm">Preferences</span>
-              </Button>
-            </div>
-          </CardContent>
         </Card>
       </div>
     </div>
