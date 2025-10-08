@@ -367,25 +367,7 @@ export default function ProfilePage() {
 
         {/* Quick Actions */}
         <Card className="mt-6 bg-white/80 backdrop-blur-sm border-0 shadow-lg">
-          <CardHeader>
-            <CardTitle className="text-gray-900">Quick Actions</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <Button variant="outline" className="h-16 flex-col bg-white">
-                <Edit className="h-5 w-5 mb-1" />
-                <span className="text-sm">Edit Profile</span>
-              </Button>
-              <Button variant="outline" className="h-16 flex-col bg-white">
-                <Shield className="h-5 w-5 mb-1" />
-                <span className="text-sm">Security</span>
-              </Button>
-              <Button variant="outline" className="h-16 flex-col bg-white">
-                <Globe className="h-5 w-5 mb-1" />
-                <span className="text-sm">Preferences</span>
-              </Button>
-            </div>
-          </CardContent>
+         
         </Card>
       </div>
     </div>
