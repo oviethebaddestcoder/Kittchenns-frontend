@@ -266,7 +266,7 @@ export default function CheckoutPage() {
         return
       }
     } catch (error) {
-      console.error("Error loading cart:", error)
+      
       addToast({
         title: "Error",
         description: "Failed to load cart data.",
@@ -431,7 +431,7 @@ export default function CheckoutPage() {
       })
 
       if (response.success && response.data) {
-        console.log("[Checkout] Payment initialized successfully")
+        
         
         addToast({
           title: "Order Created Successfully!",
@@ -446,7 +446,7 @@ export default function CheckoutPage() {
         throw new Error(response.message || response.error || "Failed to initialize payment")
       }
     } catch (error: any) {
-      console.error("Error creating order:", error)
+      
       addToast({
         title: "Order Failed",
         description: error.message || "Failed to create your order. Please try again.",

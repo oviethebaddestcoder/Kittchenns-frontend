@@ -19,6 +19,8 @@ import { validateSignUpForm } from "@/lib/auth-validation"
 import type { SignUpFormData, FormErrors } from "@/lib/auth-types"
 import { useRouter } from "next/navigation"
 import { GoogleSignInButton } from "@/app/auth/google"
+import { PasswordInput } from "@/components/password-toggle"
+
 
 export default function SignUpPage() {
   const [formData, setFormData] = useState<SignUpFormData>({
@@ -72,7 +74,7 @@ export default function SignUpPage() {
         termsAccepted: formData.agreeToTerms
       }
 
-      console.log("📤 Sending registration data:", submitData)
+    
 
       const response = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/auth/register`, {
         method: "POST",
@@ -83,7 +85,7 @@ export default function SignUpPage() {
       })
 
       const data = await response.json()
-      console.log("📥 Registration response:", data)
+    
 
       if (response.ok && data.success) {
         if (data.data && data.data.token) {
@@ -222,9 +224,8 @@ export default function SignUpPage() {
 
               <div className="space-y-2">
                 <Label htmlFor="password">Password</Label>
-                <Input
+                <PasswordInput
                   id="password"
-                  type="password"
                   value={formData.password}
                   onChange={(e) =>
                     handleInputChange("password", e.target.value)
@@ -233,7 +234,6 @@ export default function SignUpPage() {
                   aria-describedby={
                     errors.password ? "password-error" : undefined
                   }
-                  placeholder="••••••••"
                   disabled={isLoading}
                 />
                 {errors.password && (
@@ -245,9 +245,8 @@ export default function SignUpPage() {
 
               <div className="space-y-2">
                 <Label htmlFor="confirmPassword">Confirm Password</Label>
-                <Input
+                <PasswordInput
                   id="confirmPassword"
-                  type="password"
                   value={formData.confirmPassword}
                   onChange={(e) =>
                     handleInputChange("confirmPassword", e.target.value)
@@ -256,7 +255,6 @@ export default function SignUpPage() {
                   aria-describedby={
                     errors.confirmPassword ? "confirmPassword-error" : undefined
                   }
-                  placeholder="••••••••"
                   disabled={isLoading}
                 />
                 {errors.confirmPassword && (

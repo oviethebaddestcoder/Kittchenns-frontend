@@ -118,13 +118,13 @@ export default function OrderDetailsPage() {
         return
       }
 
-      console.log("📦 [Order Details] Fetching order:", orderId)
+      
 
-      // FIXED: Correct URL without double /api
+      
       const baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL
       const url = `${baseUrl}/orders/${orderId}`
       
-      console.log("🌐 [Order Details] Fetching from:", url)
+      
 
       const response = await fetch(url, {
         method: "GET",
@@ -135,7 +135,7 @@ export default function OrderDetailsPage() {
         },
       })
 
-      console.log("📡 [Order Details] Response status:", response.status)
+    
 
       if (!response.ok) {
         if (response.status === 404) {
@@ -145,14 +145,14 @@ export default function OrderDetailsPage() {
       }
 
       const data = await response.json()
-      console.log("✅ [Order Details] Order data received:", data)
+      
 
-      // FIXED: Handle the correct API response structure
+      
       if (data.success && data.data) {
         // The order is nested under data.order
         if (data.data.order) {
           setOrder(data.data.order)
-          console.log("✅ [Order Details] Order set successfully")
+          
         } else {
           throw new Error("Order data not found in response")
         }
@@ -160,13 +160,13 @@ export default function OrderDetailsPage() {
         // Set order summary if available
         if (data.data.order_summary) {
           setOrderSummary(data.data.order_summary)
-          console.log("✅ [Order Details] Order summary set successfully")
+        
         }
       } else {
         throw new Error(data.message || "Failed to fetch order details")
       }
     } catch (error: any) {
-      console.error("❌ [Order Details] Error fetching order:", error)
+      
       toast.error(error.message || "Failed to load order details")
       router.push("/orders")
     } finally {

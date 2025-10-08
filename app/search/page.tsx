@@ -210,7 +210,7 @@ export default function SearchPage() {
         throw new Error(response.error)
       }
     } catch (error: any) {
-      console.error("Error adding to cart:", error)
+    
       addToast({
         title: "Error",
         description: error.message || "Failed to add item to cart.",

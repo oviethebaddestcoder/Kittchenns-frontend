@@ -46,23 +46,95 @@ export const useAdminData = (): AdminDataHook => {
     const { addToast } = useToast();
     const isMountedRef = useRef(true);
 
-    // Check if user is admin
-    const checkAdminLogin = useCallback(async (): Promise<boolean> => {
-        try {
-            const hasData = useCrypto.hasStoredData();
-            if (!hasData) return false;
+    // Helper function to get token from any storage method
+    const getStoredToken = useCallback((): string | null => {
+        // Check localStorage first (from main login)
+        const localToken = localStorage.getItem('auth_token');
+        if (localToken) return localToken;
 
-            const cryptoData = await useCrypto.retrieveUserData();
-            if (cryptoData && typeof cryptoData === "object") {
-                const { user } = cryptoData;
-                return !!(user && user.role === 'admin');
+        // Check useCrypto storage
+        const cryptoToken = useCrypto.getToken();
+        if (cryptoToken) return cryptoToken;
+
+        return null;
+    }, []);
+
+    // Helper function to verify token with backend
+    const verifyTokenWithBackend = useCallback(async (authToken: string): Promise<Admin | null> => {
+        try {
+            const response = await fetch(
+                `${process.env.NEXT_PUBLIC_API_BASE_URL}/auth/me`,
+                {
+                    method: 'GET',
+                    headers: {
+                        'Authorization': `Bearer ${authToken}`,
+                        'Content-Type': 'application/json',
+                    },
+                }
+            );
+
+            if (response.ok) {
+                const data = await response.json();
+                
+                if (data.success && data.data) {
+                    // Check if user is admin
+                    if (data.data.role === 'admin') {
+                        return data.data;
+                    } else {
+                        console.log('User is not an admin');
+                        return null;
+                    }
+                }
             }
-            return false;
+            
+            return null;
         } catch (error) {
-            console.error('Error checking admin login:', error);
-            return false;
+            console.error('Token verification error:', error);
+            return null;
         }
     }, []);
+
+    // Check if user is admin (improved version)
+    const checkAdminLogin = useCallback(async (): Promise<{ isAdmin: boolean; admin: Admin | null; token: string | null }> => {
+        try {
+            // First, try to get token from any storage
+            const storedToken = getStoredToken();
+            
+            if (storedToken) {
+                // Verify token with backend
+                const adminData = await verifyTokenWithBackend(storedToken);
+                
+                if (adminData) {
+                    return {
+                        isAdmin: true,
+                        admin: adminData,
+                        token: storedToken
+                    };
+                }
+            }
+
+            // Fallback: Check useCrypto stored data
+            const hasData = useCrypto.hasStoredData();
+            if (hasData) {
+                const cryptoData = await useCrypto.retrieveUserData();
+                if (cryptoData && typeof cryptoData === "object") {
+                    const { user, token: cryptoToken } = cryptoData;
+                    if (user && user.role === 'admin') {
+                        return {
+                            isAdmin: true,
+                            admin: user,
+                            token: cryptoToken
+                        };
+                    }
+                }
+            }
+
+            return { isAdmin: false, admin: null, token: null };
+        } catch (error) {
+            console.error('Error checking admin login:', error);
+            return { isAdmin: false, admin: null, token: null };
+        }
+    }, [getStoredToken, verifyTokenWithBackend]);
 
     const cleanupRetry = useCallback(() => {
         if (retryTimeoutRef.current) {
@@ -76,6 +148,8 @@ export const useAdminData = (): AdminDataHook => {
     }, []);
 
     const logout = useCallback(() => {
+        // Clear all storage methods
+        localStorage.removeItem('auth_token');
         useCrypto.clearStoredData();
         clearCache();
         cleanupRetry();
@@ -94,21 +168,6 @@ export const useAdminData = (): AdminDataHook => {
     const fetchAdminData = useCallback(async (isRetry = false): Promise<void> => {
         if (!isMountedRef.current) return;
 
-        const adminLoggedIn = await checkAdminLogin();
-        
-        if (!isMountedRef.current) return;
-        
-        setIsLoggedIn(adminLoggedIn);
-
-        if (!adminLoggedIn) {
-            cleanupRetry();
-            setAdmin(null);
-            setToken(null);
-            setLoading(false);
-            setError(null);
-            return;
-        }
-
         // Check cache first (if not a retry)
         if (!isRetry && globalAdminCache) {
             const now = Date.now();
@@ -118,6 +177,7 @@ export const useAdminData = (): AdminDataHook => {
                 if (!isMountedRef.current) return;
                 setAdmin(globalAdminCache.admin);
                 setToken(globalAdminCache.token);
+                setIsLoggedIn(true);
                 setLoading(false);
                 setError(null);
                 return;
@@ -132,32 +192,35 @@ export const useAdminData = (): AdminDataHook => {
         }
 
         try {
-            const cryptoData = await useCrypto.retrieveUserData();
-
+            const { isAdmin, admin: adminData, token: authToken } = await checkAdminLogin();
+            
             if (!isMountedRef.current) return;
 
-            if (cryptoData && typeof cryptoData === "object") {
-                const { user, token } = cryptoData;
+            if (isAdmin && adminData && authToken) {
+                setAdmin(adminData);
+                setToken(authToken);
+                setIsLoggedIn(true);
+                setError(null);
+                cleanupRetry();
 
-                if (user && user.role === 'admin') {
-                    setAdmin(user);
-                    setToken(token);
-                    setError(null);
-                    cleanupRetry();
+                // Update cache
+                globalAdminCache = {
+                    admin: adminData,
+                    token: authToken,
+                    timestamp: Date.now()
+                };
 
-                    globalAdminCache = {
-                        admin: user,
-                        token,
-                        timestamp: Date.now()
-                    };
-                } else {
-                    throw new Error('User is not an admin');
-                }
+                console.log('Admin authenticated successfully');
             } else {
-                throw new Error('Invalid admin data structure');
+                // Not an admin or no valid auth
+                setAdmin(null);
+                setToken(null);
+                setIsLoggedIn(false);
+                setError(null);
+                cleanupRetry();
             }
         } catch (error) {
-            console.error("Error fetching admin data:", error);
+            console.error('Error fetching admin data:', error);
 
             if (!isMountedRef.current) return;
 
@@ -167,7 +230,6 @@ export const useAdminData = (): AdminDataHook => {
             if (errorMessage.includes('not an admin') || errorMessage.includes('Invalid admin data')) {
                 logout();
             } else {
-                console.log(`Scheduling retry in ${RETRY_INTERVAL / 1000} seconds...`);
                 scheduleRetry(() => {
                     if (isMountedRef.current) {
                         console.log('Retrying admin data fetch...');
@@ -184,30 +246,35 @@ export const useAdminData = (): AdminDataHook => {
 
     const refreshAuth = useCallback(async (): Promise<void> => {
         try {
-            const cryptoData = await useCrypto.retrieveUserData();
+            clearCache(); // Clear cache to force fresh fetch
+            
+            const { isAdmin, admin: adminData, token: authToken } = await checkAdminLogin();
             
             if (!isMountedRef.current) return;
 
-            if (cryptoData && typeof cryptoData === "object") {
-                const { user, token } = cryptoData;
+            if (isAdmin && adminData && authToken) {
+                setAdmin(adminData);
+                setToken(authToken);
+                setIsLoggedIn(true);
+                setError(null);
                 
-                if (user && user.role === 'admin') {
-                    setAdmin(user);
-                    setToken(token);
-                    setIsLoggedIn(true);
-                    setError(null);
-                    
-                    globalAdminCache = {
-                        admin: user,
-                        token,
-                        timestamp: Date.now()
-                    };
-                }
+                // Update cache
+                globalAdminCache = {
+                    admin: adminData,
+                    token: authToken,
+                    timestamp: Date.now()
+                };
+
+                console.log('Auth refreshed successfully');
+            } else {
+                setAdmin(null);
+                setToken(null);
+                setIsLoggedIn(false);
             }
         } catch (error) {
             console.error('Error refreshing auth:', error);
         }
-    }, []);
+    }, [checkAdminLogin, clearCache]);
 
     const refetch = useCallback(async (): Promise<void> => {
         cleanupRetry();

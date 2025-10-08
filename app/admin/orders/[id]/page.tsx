@@ -152,7 +152,7 @@ export default function OrderDetailPage() {
         throw new Error(data.error || "Failed to fetch order details");
       }
     } catch (error: any) {
-      console.error("Error fetching order:", error);
+  
       addToast({
         type: "error",
         title: "Error",
@@ -247,7 +247,7 @@ export default function OrderDetailPage() {
         throw new Error(data.error || "Failed to update order status");
       }
     } catch (error: any) {
-      console.error("Error updating order status:", error);
+    
       addToast({
         type: "error",
         title: "Error",
@@ -294,7 +294,7 @@ export default function OrderDetailPage() {
         throw new Error(data.error || "Failed to cancel order");
       }
     } catch (error: any) {
-      console.error("Error cancelling order:", error);
+    
       addToast({
         type: "error",
         title: "Error",

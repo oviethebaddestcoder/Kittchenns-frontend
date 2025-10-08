@@ -458,7 +458,7 @@ export default function ProductDetailPage() {
         throw new Error(data.error || "Failed to update purchase options");
       }
     } catch (error) {
-      console.error("Error updating purchase options:", error);
+      
       addToast({
         type: "error",
         title: "Error",

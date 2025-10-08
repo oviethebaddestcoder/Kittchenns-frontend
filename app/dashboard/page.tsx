@@ -337,7 +337,7 @@ function DashboardContent() {
         }
       } catch (error: any) {
         if (error.name !== 'AbortError') {
-          console.error("Fetch error:", error)
+          
           setProducts([])
           toast({
             title: "Error",

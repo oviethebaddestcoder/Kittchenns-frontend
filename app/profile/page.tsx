@@ -94,26 +94,26 @@ export default function ProfilePage() {
 
             if (response.ok) {
               const contentType = response.headers.get('content-type')
-              console.log(`📄 Content-Type: ${contentType}`)
+  
               
               if (contentType && contentType.includes('application/json')) {
                 const data: ApiResponse = await response.json()
-                console.log("✅ API Response:", data)
+                
 
                 if (data.success && data.data.user) {
                   setProfile(data.data.user)
                   return // Success - exit the loop
                 } else {
-                  console.warn(`⚠️ Invalid response format from ${endpoint}`)
+                
                 }
               } else {
                 const text = await response.text()
-                console.warn(`⚠️ Non-JSON response from ${endpoint}:`, text.substring(0, 200))
+                
               }
             }
           } catch (error) {
             lastError = error
-            console.warn(`❌ Failed for ${endpoint}:`, error)
+            
             continue // Try next endpoint
           }
         }
@@ -154,8 +154,6 @@ export default function ProfilePage() {
     last_login: null
   }
 
-  // Uncomment the next line to use mock data for testing
-  // useEffect(() => { setProfile(mockProfile); setLoading(false); }, []);
 
   if (loading) {
     return (

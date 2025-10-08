@@ -24,7 +24,7 @@ import {
   ShoppingCart,
 } from "lucide-react"
 
-// Your existing interfaces match the payload perfectly
+
 interface OrderItem {
   id: string
   product_id: string
@@ -103,11 +103,11 @@ export default function OrdersPage() {
   const fetchOrders = async () => {
     try {
       setLoading(true)
-      console.log("📦 [Orders Page] Fetching orders from backend...")
+    
 
       const token = localStorage.getItem("auth_token")
       if (!token) {
-        console.error("❌ [Orders Page] No auth token found")
+        
         toast({
           title: "Authentication Required",
           description: "Please login to view your orders",
@@ -118,7 +118,7 @@ export default function OrdersPage() {
       }
 
       const url = `${process.env.NEXT_PUBLIC_API_BASE_URL}/orders/my-orders`
-      console.log("🌐 [Orders Page] Fetching from:", url)
+    
 
       const response = await fetch(url, {
         method: "GET",
@@ -126,17 +126,17 @@ export default function OrdersPage() {
           Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
           "Accept": "application/json",
-          "ngrok-skip-browser-warning": "true", // Add this for ngrok
+          "ngrok-skip-browser-warning": "true", 
         },
       })
 
-      console.log("📡 [Orders Page] Response status:", response.status)
+    
 
       // Check if response is HTML (ngrok error)
       const responseText = await response.text()
       
       if (responseText.trim().startsWith('<!DOCTYPE html>') || responseText.includes('ngrok')) {
-        console.error("❌ [Orders Page] Ngrok security page detected")
+      
         throw new Error("API request blocked by security. Please check your backend URL.")
       }
 
@@ -145,17 +145,17 @@ export default function OrdersPage() {
       try {
         data = JSON.parse(responseText)
       } catch (parseError) {
-        console.error("❌ [Orders Page] Failed to parse JSON:", responseText)
+        
         throw new Error("Invalid response from server")
       }
 
-      console.log("✅ [Orders Page] Orders data received:", data)
+      
 
       if (data.success) {
         const ordersData = data.data || []
         setOrders(ordersData)
         setFilteredOrders(ordersData)
-        console.log(`✅ [Orders Page] Loaded ${ordersData.length} orders`)
+        
         
         if (ordersData.length === 0) {
           toast({
@@ -167,7 +167,7 @@ export default function OrdersPage() {
         throw new Error(data.message || "Failed to fetch orders")
       }
     } catch (error: any) {
-      console.error("❌ [Orders Page] Error fetching orders:", error)
+      
       
       // More specific error messages
       let errorMessage = error.message || "Failed to load orders. Please try again."

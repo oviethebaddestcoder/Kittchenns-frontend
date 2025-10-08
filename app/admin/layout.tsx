@@ -21,6 +21,7 @@ import { useToast } from "@/hooks/use-toast"
 import { validateSignInForm } from "@/lib/auth-validation"
 import type { SignInFormData, FormErrors } from "@/lib/auth-types"
 import useCrypto from "@/hooks/use-crypto"
+
 import {
   LayoutDashboard,
   Package,
@@ -32,6 +33,7 @@ import {
   Bell,
 } from "lucide-react"
 import { useAdminData } from "@/hooks/use-admin"
+import { PasswordInput } from "@/components/password-toggle"
 
 const navigation = [
   { name: "Dashboard", href: "/admin", icon: LayoutDashboard },
@@ -58,6 +60,21 @@ export default function AdminLayout({
   const { toasts, addToast, removeToast } = useToast()
   const { isLoggedIn, admin, loading, logout, refreshAuth } = useAdminData()
 
+  // Check for existing auth token on mount
+  useEffect(() => {
+    const checkExistingAuth = async () => {
+      // Check if user is already authenticated
+      const token = localStorage.getItem('auth_token') || useCrypto.getToken()
+      
+      if (token && !isLoggedIn && !loading) {
+        console.log('Found existing token, refreshing auth...')
+        await refreshAuth()
+      }
+    }
+    
+    checkExistingAuth()
+  }, [])
+
   const handleInputChange = (
     field: keyof SignInFormData,
     value: string | boolean
@@ -81,7 +98,7 @@ export default function AdminLayout({
 
     try {
       const { rememberMe, ...submitData } = formData
-      console.log('Attempting login...')
+      console.log('Attempting admin login...')
       
       const response = await fetch(process.env.NEXT_PUBLIC_API_BASE_URL + "/auth/login", {
         method: "POST",
@@ -106,14 +123,19 @@ export default function AdminLayout({
           return
         }
 
-        // Store user data
+        // Store user data and token
         useCrypto.storeUserData(data)
+        
+        // Also store in auth_token for consistency
+        if (data?.token) {
+          localStorage.setItem('auth_token', data.token)
+        }
         
         // Show success message
         addToast({
           type: "success",
           title: `Welcome back, ${data?.user?.firstName}!`,
-          description: "You have been signed in successfully.",
+          description: "Redirecting to dashboard...",
         })
         
         // Clear form
@@ -123,10 +145,14 @@ export default function AdminLayout({
           rememberMe: false,
         })
         
-        // Refresh auth state
+        // Immediate refresh and redirect
         await refreshAuth()
         
-        console.log('Login successful')
+        // Force immediate navigation without delay
+        router.push('/admin')
+        router.refresh()
+        
+        console.log('Login successful, redirecting...')
       } else {
         addToast({
           type: "error",
@@ -149,11 +175,18 @@ export default function AdminLayout({
   const handleSignOut = () => {
     console.log('Signing out...')
     logout()
+    
+    // Clear all auth tokens
+    localStorage.removeItem('auth_token')
+    
     addToast({
       type: "success",
       title: "Signed out",
       description: "You have been signed out successfully.",
     })
+    
+    // Redirect to home or login
+    router.push('/')
   }
 
   // Show loading state while checking authentication
@@ -162,7 +195,7 @@ export default function AdminLayout({
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
         <div className="text-center">
           <div className="w-16 h-16 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-gray-600">Loading...</p>
+          <p className="text-gray-600 animate-pulse">Verifying credentials...</p>
         </div>
       </div>
     )
@@ -200,6 +233,7 @@ export default function AdminLayout({
                     className={errors.email ? "border-destructive" : ""}
                     aria-describedby={errors.email ? "email-error" : undefined}
                     disabled={isLoading}
+                    autoComplete="email"
                   />
                   {errors.email && (
                     <p id="email-error" className="text-sm text-destructive">
@@ -210,10 +244,8 @@ export default function AdminLayout({
 
                 <div className="space-y-2">
                   <Label htmlFor="password">Password</Label>
-                  <Input
+                  <PasswordInput
                     id="password"
-                    type="password"
-                    placeholder="••••••••"
                     value={formData.password}
                     onChange={(e) => handleInputChange("password", e.target.value)}
                     className={errors.password ? "border-destructive" : ""}
@@ -251,7 +283,7 @@ export default function AdminLayout({
                   {isLoading ? (
                     <div className="flex items-center justify-center">
                       <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2"></div>
-                      Signing in...
+                      <span className="animate-pulse">Signing in...</span>
                     </div>
                   ) : (
                     "Sign in as Admin"

@@ -11,7 +11,7 @@ import { useToast } from "@/hooks/use-toast"
 import { Minus, Plus, Trash2, ShoppingCart, Package, Truck, ImageOff } from "lucide-react"
 import { ToastContainer } from "@/components/ui/toast"
 import { ordersApi } from "@/lib/orders"
-import { productsApi } from "@/lib/products"  // Add this import
+import { productsApi } from "@/lib/products" 
 
 interface CartItem {
   id: string;
@@ -58,13 +58,13 @@ export default function CartPage() {
   // Fetch product image using the products API utility
   const fetchProductImage = useCallback(async (productId: string): Promise<string | null> => {
     try {
-      console.log(`🖼️ [Cart] Fetching image for product: ${productId}`)
       
-      // Use your existing products API utility - correct method name is getById
+      
+      
       const response = await productsApi.getById(productId)
       
       if (!response.success || !response.data) {
-        console.warn(`⚠️ [Cart] Failed to fetch product ${productId}`)
+      
         return null
       }
       
@@ -77,14 +77,14 @@ export default function CartPage() {
                        null
       
       if (imageUrl) {
-        console.log(`✅ [Cart] Image found for product ${productId}:`, imageUrl)
+        
       } else {
-        console.log(`⚠️ [Cart] No image URL in response for product ${productId}`)
+      
       }
       
       return imageUrl
     } catch (error) {
-      console.error(`❌ [Cart] Error fetching product image for ${productId}:`, error)
+      
       return null
     }
   }, [])
@@ -97,14 +97,14 @@ export default function CartPage() {
       
       if (response.success && response.data) {
         const count = response.data.total_items || response.data.count || 0
-        console.log("🛒 [Cart Page] Cart count:", count)
+      
         setCartItemCount(count)
       } else {
-        console.log("🛒 [Cart Page] No cart count, setting to 0")
+      
         setCartItemCount(0)
       }
     } catch (error) {
-      console.error("🛒 [Cart Page] Error fetching cart count:", error)
+    
       setCartItemCount(0)
     }
   }, [])
@@ -112,10 +112,10 @@ export default function CartPage() {
   const fetchCart = useCallback(async () => {
     try {
       setLoading(true)
-      console.log("🛒 [Cart Page] Fetching full cart...")
+      
       
       const response = await ordersApi.getCart()
-      console.log("🛒 [Cart Page] Cart response:", response)
+  
 
       if (response.success && response.data) {
         const cartResponse = response.data as CartResponse
@@ -133,8 +133,7 @@ export default function CartPage() {
         })
         setCartItemCount(cartResponse.summary?.item_count || 0)
         
-        // Fetch images for all products
-        console.log("🖼️ [Cart Page] Fetching images for all cart items...")
+      
         const imagePromises = cartResponse.items.map(async (item) => {
           const imageUrl = await fetchProductImage(item.product_id)
           return { itemId: item.id, imageUrl }
@@ -195,7 +194,7 @@ export default function CartPage() {
   useEffect(() => {
     const handleVisibilityChange = () => {
       if (!document.hidden) {
-        console.log("👁️ [Cart Page] Page visible, refreshing cart")
+        
         fetchCart()
       }
     }
@@ -212,13 +211,13 @@ export default function CartPage() {
 
     try {
       setUpdating(cartItemId)
-      console.log("🔄 [Cart Page] Updating quantity:", { cartItemId, newQuantity })
+      
       
       const response = await ordersApi.updateCartItem(cartItemId, { quantity: newQuantity })
-      console.log("🔄 [Cart Page] Update response:", response)
+    
 
       if (response.success) {
-        console.log("✅ [Cart Page] Quantity updated successfully")
+      
         
         await Promise.all([
           fetchCart(),
@@ -249,13 +248,13 @@ export default function CartPage() {
   const removeItem = async (cartItemId: string) => {
     try {
       setUpdating(cartItemId)
-      console.log("🗑️ [Cart Page] Removing item:", cartItemId)
+      
       
       const response = await ordersApi.removeCartItem(cartItemId)
-      console.log("🗑️ [Cart Page] Remove response:", response)
+      
 
       if (response.success) {
-        console.log("✅ [Cart Page] Item removed successfully")
+        
         
         await Promise.all([
           fetchCart(),
@@ -271,7 +270,7 @@ export default function CartPage() {
         throw new Error(response.error || "Failed to remove item")
       }
     } catch (error: any) {
-      console.error("❌ [Cart Page] Error removing item:", error)
+      
       addToast({
         title: "Error",
         description: error.message || "Failed to remove item. Please try again.",
@@ -351,8 +350,7 @@ export default function CartPage() {
                               sizes="(max-width: 640px) 80px, 96px"
                               priority={false}
                               onError={() => {
-                                console.error(`❌ [Cart] Image load error for ${item.product_name}`)
-                                setCartData(prevData => {
+                                                                setCartData(prevData => {
                                   if (!prevData) return prevData
                                   return {
                                     ...prevData,

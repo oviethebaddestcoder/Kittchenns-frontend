@@ -226,10 +226,10 @@ export default function AdminOrdersPage() {
       }
     } catch (error: any) {
       if (error.name === 'AbortError') {
-        console.log('Request was cancelled');
+      
         return;
       }
-      console.error("Error fetching orders:", error);
+      
       addToast({
         type: "error",
         title: "Error",
@@ -388,7 +388,7 @@ export default function AdminOrdersPage() {
         description: "Order status updated successfully",
       });
     } catch (error: any) {
-      console.error("Error updating order status:", error);
+    
       addToast({
         type: "error",
         title: "Error",
