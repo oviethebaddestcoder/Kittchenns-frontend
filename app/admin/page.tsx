@@ -69,11 +69,14 @@ export default function AdminDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [revenueLoading, setRevenueLoading] = useState(true);
   const [userStatsLoading, setUserStatsLoading] = useState(true);
+  const [initialLoadComplete, setInitialLoadComplete] = useState(false);
   const { toasts, addToast, removeToast } = useToast();
   const { isLoggedIn, admin, token } = useAdminData();
 
   // Fetch dashboard stats
   const fetchDashboardStats = async () => {
+    if (!token) return;
+    
     try {
       setLoading(true);
       const response = await fetch(
@@ -109,6 +112,8 @@ export default function AdminDashboardPage() {
 
   // Fetch revenue data
   const fetchRevenueData = async (location: string = "all") => {
+    if (!token) return;
+    
     try {
       setRevenueLoading(true);
       const params = new URLSearchParams();
@@ -149,6 +154,8 @@ export default function AdminDashboardPage() {
 
   // Fetch user stats
   const fetchUserStats = async () => {
+    if (!token) return;
+    
     try {
       setUserStatsLoading(true);
       const response = await fetch(
@@ -182,19 +189,25 @@ export default function AdminDashboardPage() {
     }
   };
 
-  // Load initial data
+  // Load initial data when token becomes available
   useEffect(() => {
-    if (isLoggedIn) {
-      Promise.all([fetchDashboardStats(), fetchRevenueData(), fetchUserStats()]);
+    if (isLoggedIn && token && !initialLoadComplete) {
+      Promise.all([
+        fetchDashboardStats(), 
+        fetchRevenueData(), 
+        fetchUserStats()
+      ]).finally(() => {
+        setInitialLoadComplete(true);
+      });
     }
-  }, [isLoggedIn]);
+  }, [isLoggedIn, token]);
 
-  // Refresh revenue data when location changes
+  // Refresh revenue data when location changes (only after initial load)
   useEffect(() => {
-    if (isLoggedIn) {
+    if (initialLoadComplete && token) {
       fetchRevenueData(selectedLocation);
     }
-  }, [selectedLocation, isLoggedIn]);
+  }, [selectedLocation]);
 
   const formatCurrency = (amount: string | number) => {
     const numAmount = typeof amount === 'string' ? parseFloat(amount) : amount;
@@ -205,7 +218,7 @@ export default function AdminDashboardPage() {
     }).format(numAmount);
   };
 
-  if (!isLoggedIn) {
+  if (!isLoggedIn || !token) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
         <div className="text-center">
@@ -366,7 +379,9 @@ export default function AdminDashboardPage() {
                 )}
               </div>
               <p className="text-xs text-gray-600 mt-1">
-                {userStats ? Math.round((userStats.verifiedUsers / userStats.totalUsers) * 100) : 0}% verified
+                {userStats && userStats.totalUsers > 0 
+                  ? Math.round((userStats.verifiedUsers / userStats.totalUsers) * 100) 
+                  : 0}% verified
               </p>
             </CardContent>
           </Card>
@@ -386,7 +401,9 @@ export default function AdminDashboardPage() {
                 )}
               </div>
               <p className="text-xs text-gray-600 mt-1">
-                {userStats ? Math.round((userStats.activeUsers / userStats.totalUsers) * 100) : 0}% active
+                {userStats && userStats.totalUsers > 0 
+                  ? Math.round((userStats.activeUsers / userStats.totalUsers) * 100) 
+                  : 0}% active
               </p>
             </CardContent>
           </Card>

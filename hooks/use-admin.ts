@@ -16,25 +16,24 @@ interface Admin {
 
 interface AdminDataHook {
     admin: Admin | null;
-    token:string | null;
+    token: string | null;
     isLoggedIn: boolean;
     loading: boolean;
     error: string | null;
     refetch: () => Promise<void>;
     logout: () => void;
+    refreshAuth: () => Promise<void>;
 }
 
-// Cache structure
 interface AdminCache {
     admin: Admin;
-    token:string;
+    token: string;
     timestamp: number;
 }
 
-const CACHE_DURATION = 10 * 60 * 1000; // 10 minutes in milliseconds
-const RETRY_INTERVAL = 60 * 1000; // 1 minute in milliseconds
+const CACHE_DURATION = 10 * 60 * 1000; // 10 minutes
+const RETRY_INTERVAL = 60 * 1000; // 1 minute
 
-// Global cache to share across components
 let globalAdminCache: AdminCache | null = null;
 
 export const useAdminData = (): AdminDataHook => {
@@ -42,10 +41,12 @@ export const useAdminData = (): AdminDataHook => {
     const [token, setToken] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [isLoggedIn, setIsLoggedIn] = useState(false);
     const retryTimeoutRef = useRef<NodeJS.Timeout | null>(null);
     const { addToast } = useToast();
+    const isMountedRef = useRef(true);
 
-    // Check if user is admin based on stored data
+    // Check if user is admin
     const checkAdminLogin = useCallback(async (): Promise<boolean> => {
         try {
             const hasData = useCrypto.hasStoredData();
@@ -53,8 +54,7 @@ export const useAdminData = (): AdminDataHook => {
 
             const cryptoData = await useCrypto.retrieveUserData();
             if (cryptoData && typeof cryptoData === "object") {
-                const { user, token } = cryptoData;
-                // Check if user exists and has admin role
+                const { user } = cryptoData;
                 return !!(user && user.role === 'admin');
             }
             return false;
@@ -64,9 +64,6 @@ export const useAdminData = (): AdminDataHook => {
         }
     }, []);
 
-    const [isLoggedIn, setIsLoggedIn] = useState(false);
-
-    // Cleanup retry timeouts on unmount
     const cleanupRetry = useCallback(() => {
         if (retryTimeoutRef.current) {
             clearTimeout(retryTimeoutRef.current);
@@ -83,42 +80,48 @@ export const useAdminData = (): AdminDataHook => {
         clearCache();
         cleanupRetry();
         setAdmin(null);
-        setToken(null)
+        setToken(null);
         setIsLoggedIn(false);
         setError(null);
+        setLoading(false);
     }, [clearCache, cleanupRetry]);
 
     const scheduleRetry = useCallback((retryFunction: () => void) => {
-        cleanupRetry(); // Clear any existing retry
+        cleanupRetry();
         retryTimeoutRef.current = setTimeout(retryFunction, RETRY_INTERVAL);
     }, [cleanupRetry]);
 
     const fetchAdminData = useCallback(async (isRetry = false): Promise<void> => {
+        if (!isMountedRef.current) return;
+
         const adminLoggedIn = await checkAdminLogin();
+        
+        if (!isMountedRef.current) return;
+        
         setIsLoggedIn(adminLoggedIn);
 
         if (!adminLoggedIn) {
             cleanupRetry();
             setAdmin(null);
-            setToken(null)
+            setToken(null);
             setLoading(false);
             setError(null);
             return;
         }
 
-        // Check cache first (if not a retry attempt)
+        // Check cache first (if not a retry)
         if (!isRetry && globalAdminCache) {
             const now = Date.now();
             const cacheAge = now - globalAdminCache.timestamp;
 
             if (cacheAge < CACHE_DURATION) {
+                if (!isMountedRef.current) return;
                 setAdmin(globalAdminCache.admin);
-                setToken(globalAdminCache.token)
+                setToken(globalAdminCache.token);
                 setLoading(false);
                 setError(null);
                 return;
             } else {
-                // Cache expired, clear it
                 clearCache();
             }
         }
@@ -129,21 +132,19 @@ export const useAdminData = (): AdminDataHook => {
         }
 
         try {
-            // Get admin data from crypto store only
             const cryptoData = await useCrypto.retrieveUserData();
 
-            // Check if cryptoData has the expected structure
+            if (!isMountedRef.current) return;
+
             if (cryptoData && typeof cryptoData === "object") {
                 const { user, token } = cryptoData;
 
                 if (user && user.role === 'admin') {
-                    // Set admin data directly from crypto store
                     setAdmin(user);
-                    setToken(token)
+                    setToken(token);
                     setError(null);
-                    cleanupRetry(); // Clear any retry timeouts on success
+                    cleanupRetry();
 
-                    // Update cache
                     globalAdminCache = {
                         admin: user,
                         token,
@@ -153,63 +154,76 @@ export const useAdminData = (): AdminDataHook => {
                     throw new Error('User is not an admin');
                 }
             } else {
-                throw new Error('Invalid admin data structure from crypto');
+                throw new Error('Invalid admin data structure');
             }
         } catch (error) {
             console.error("Error fetching admin data:", error);
 
+            if (!isMountedRef.current) return;
+
             const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
             setError(errorMessage);
 
-            // If it's an authentication error or user not admin, trigger logout
-            if (errorMessage.includes('not an admin') ||
-                errorMessage.includes('Invalid admin data')) {
-              
+            if (errorMessage.includes('not an admin') || errorMessage.includes('Invalid admin data')) {
                 logout();
             } else {
-                // Network or other error - schedule indefinite retry
                 console.log(`Scheduling retry in ${RETRY_INTERVAL / 1000} seconds...`);
                 scheduleRetry(() => {
-                    console.log('Retrying admin data fetch...');
-                    fetchAdminData(true);
+                    if (isMountedRef.current) {
+                        console.log('Retrying admin data fetch...');
+                        fetchAdminData(true);
+                    }
                 });
             }
         } finally {
-            setLoading(false);
+            if (isMountedRef.current) {
+                setLoading(false);
+            }
         }
-    }, [checkAdminLogin, logout, addToast, clearCache, cleanupRetry, scheduleRetry]);
+    }, [checkAdminLogin, logout, clearCache, cleanupRetry, scheduleRetry]);
+
+    const refreshAuth = useCallback(async (): Promise<void> => {
+        try {
+            const cryptoData = await useCrypto.retrieveUserData();
+            
+            if (!isMountedRef.current) return;
+
+            if (cryptoData && typeof cryptoData === "object") {
+                const { user, token } = cryptoData;
+                
+                if (user && user.role === 'admin') {
+                    setAdmin(user);
+                    setToken(token);
+                    setIsLoggedIn(true);
+                    setError(null);
+                    
+                    globalAdminCache = {
+                        admin: user,
+                        token,
+                        timestamp: Date.now()
+                    };
+                }
+            }
+        } catch (error) {
+            console.error('Error refreshing auth:', error);
+        }
+    }, []);
 
     const refetch = useCallback(async (): Promise<void> => {
-        cleanupRetry(); // Clear any ongoing retries
-        clearCache(); // Clear cache to force fresh fetch
+        cleanupRetry();
+        clearCache();
         await fetchAdminData();
     }, [fetchAdminData, clearCache, cleanupRetry]);
 
     useEffect(() => {
+        isMountedRef.current = true;
         fetchAdminData();
 
-        // Cleanup on unmount
         return () => {
+            isMountedRef.current = false;
             cleanupRetry();
         };
     }, [fetchAdminData, cleanupRetry]);
-
-    // Effect to handle logout when admin login becomes false
-    useEffect(() => {
-        const checkAndUpdateLoginStatus = async () => {
-            const adminLoggedIn = await checkAdminLogin();
-            setIsLoggedIn(adminLoggedIn);
-            
-            if (!adminLoggedIn) {
-                cleanupRetry();
-                setAdmin(null);
-                setToken(null)
-                setError(null);
-            }
-        };
-
-        checkAndUpdateLoginStatus();
-    }, [checkAdminLogin, cleanupRetry]);
 
     return {
         admin,
@@ -218,11 +232,11 @@ export const useAdminData = (): AdminDataHook => {
         loading,
         error,
         refetch,
-        logout
+        logout,
+        refreshAuth
     };
 };
 
-// Export cache management functions for manual control
 export const adminCache = {
     clear: () => { globalAdminCache = null; },
     get: () => globalAdminCache,

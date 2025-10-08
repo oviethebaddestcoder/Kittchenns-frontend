@@ -13,7 +13,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Switch } from "@/components/ui/switch"
 import { useToast } from "@/hooks/use-toast"
-import { Package, CreditCard, MapPin, Home, Clock, Gift, Sparkles, AlertCircle, TrendingDown, Phone } from "lucide-react"
+import { Package, CreditCard, MapPin, Home, Clock, Gift, Sparkles, AlertCircle, TrendingDown, Phone, ChevronDown } from "lucide-react"
 import { ToastContainer } from "@/components/ui/toast"
 import { ordersApi } from "@/lib/orders"
 
@@ -105,7 +105,7 @@ export default function CheckoutPage() {
 
   // Form State
   const [phoneNumber, setPhoneNumber] = useState("")
-  const [deliveryType, setDeliveryType] = useState<"home">("home")
+  const [deliveryType, setDeliveryType] = useState<"home" | "pickup">("home")
   const [homeAddress, setHomeAddress] = useState("")
   const [specialInstructions, setSpecialInstructions] = useState("")
   const [deliveryDate, setDeliveryDate] = useState("")
@@ -127,7 +127,7 @@ export default function CheckoutPage() {
 
   // Get available delivery dates (Thu-Sat)
   const deliveryDates = useMemo(() => {
-    const dates = []
+    const dates: Array<{ value: string; label: string }> = []
     const today = new Date()
 
     for (let i = 1; i <= 14; i++) {
@@ -155,6 +155,24 @@ export default function CheckoutPage() {
     { value: "afternoon", label: "Afternoon (12:00 PM - 4:00 PM)" },
     { value: "evening", label: "Evening (4:00 PM - 7:00 PM)" },
   ]
+
+  // Organize packaging options with proper order
+  const organizedPackagingOptions = useMemo(() => {
+    const nylon = packagingOptions.filter(opt => 
+      opt.name.toLowerCase().includes('nylon') || opt.name.toLowerCase().includes('bag')
+    )
+    const carton = packagingOptions.filter(opt => 
+      opt.name.toLowerCase().includes('carton') || opt.name.toLowerCase().includes('box')
+    )
+    const noPackaging = packagingOptions.filter(opt => 
+      opt.name.toLowerCase().includes('no packaging') || opt.fee === 0
+    )
+    const others = packagingOptions.filter(opt => 
+      !nylon.includes(opt) && !carton.includes(opt) && !noPackaging.includes(opt)
+    )
+
+    return [...nylon, ...others, ...carton, ...noPackaging]
+  }, [packagingOptions])
 
   // Fetch delivery locations
   const fetchDeliveryLocations = useCallback(async () => {
@@ -204,9 +222,12 @@ export default function CheckoutPage() {
       if (response.success && response.data) {
         const options = response.data
         setPackagingOptions(options)
-        // Auto-select first packaging option if not selected
-        if (options.length > 0 && !selectedPackaging) {
-          setSelectedPackaging(options[0].id)
+        
+        // Don't auto-select - force user to choose
+        // Find the first non-zero fee option (nylon) and select it by default
+        const defaultOption = options.find((opt: PackagingOption) => opt.fee > 0)
+        if (defaultOption) {
+          setSelectedPackaging(defaultOption.id)
         }
       }
     } catch (error) {
@@ -219,7 +240,7 @@ export default function CheckoutPage() {
     } finally {
       setLoadingPackaging(false)
     }
-  }, [selectedPackaging, addToast])
+  }, [addToast])
 
   // Fetch cart
   const fetchCart = useCallback(async () => {
@@ -257,34 +278,35 @@ export default function CheckoutPage() {
     }
   }, [router, addToast])
 
-  // Calculate order totals - Stabilized with useMemo dependencies
-const calculateTotals = useCallback(async () => {
-  if (cart.length === 0 || !selectedLocation) return
+  // Calculate order totals
+  const calculateTotals = useCallback(async () => {
+    if (cart.length === 0 || !selectedLocation) return
 
-  try {
-    setCalculatingTotals(true)
-    
-    const requestData = {
-      delivery_location: selectedLocation,
-      packaging_option_id: selectedPackaging || undefined,
-      discount_code: discountApplied ? discountCode : undefined,
-      use_subscription: useSubscription,
-      phone_number: phoneNumber // ← ADD THIS LINE
+    try {
+      setCalculatingTotals(true)
+      
+      const requestData = {
+        delivery_location: selectedLocation,
+        packaging_option_id: selectedPackaging || undefined,
+        discount_code: discountApplied ? discountCode : undefined,
+        use_subscription: useSubscription,
+        phone_number: phoneNumber
+      }
+
+      console.log("🔄 [Frontend] Calculate totals request:", requestData)
+
+      const response = await ordersApi.calculateTotals(requestData)
+
+      if (response.success && response.data) {
+        setOrderTotals(response.data)
+      }
+    } catch (error) {
+      console.error("Error calculating totals:", error)
+    } finally {
+      setCalculatingTotals(false)
     }
+  }, [cart.length, selectedLocation, selectedPackaging, discountCode, discountApplied, useSubscription, phoneNumber])
 
-    console.log("🔄 [Frontend] Calculate totals request:", requestData)
-
-    const response = await ordersApi.calculateTotals(requestData)
-
-    if (response.success && response.data) {
-      setOrderTotals(response.data)
-    }
-  } catch (error) {
-    console.error("Error calculating totals:", error)
-  } finally {
-    setCalculatingTotals(false)
-  }
-}, [cart.length, selectedLocation, selectedPackaging, discountCode, discountApplied, useSubscription, phoneNumber]) // ← ADD phoneNumber to dependencies
   // Validate discount code
   const handleValidateDiscount = async () => {
     if (!discountCode.trim()) {
@@ -337,17 +359,18 @@ const calculateTotals = useCallback(async () => {
     fetchPackagingOptions()
   }, [fetchCart, fetchDeliveryLocations, fetchAllDeliveryPoints, fetchPackagingOptions])
 
-  // Recalculate totals when dependencies change - Debounced for stability
-useEffect(() => {
-  if (cart.length > 0 && selectedLocation && selectedPackaging) {
-    const timer = setTimeout(() => {
-      calculateTotals()
-    }, 500)
-    return () => clearTimeout(timer)
-  }
-}, [cart.length, selectedLocation, selectedPackaging, discountApplied, useSubscription, phoneNumber, calculateTotals])
+  // Recalculate totals when dependencies change
+  useEffect(() => {
+    if (cart.length > 0 && selectedLocation && selectedPackaging) {
+      const timer = setTimeout(() => {
+        calculateTotals()
+      }, 500)
+      return () => clearTimeout(timer)
+    }
+  }, [cart.length, selectedLocation, selectedPackaging, discountApplied, useSubscription, phoneNumber, calculateTotals])
+
   // Format phone number
-  const formatPhoneNumber = (value: string) => {
+  const formatPhoneNumber = (value: string): string => {
     const cleaned = value.replace(/\D/g, '')
     if (cleaned.length <= 11) {
       return cleaned
@@ -360,7 +383,7 @@ useEffect(() => {
     setPhoneNumber(formatted)
   }
 
-  const validateForm = () => {
+  const validateForm = (): boolean => {
     const errors: string[] = []
 
     if (!selectedLocation) errors.push("Please select a delivery location")
@@ -369,6 +392,12 @@ useEffect(() => {
     if (!deliveryDate) errors.push("Please select a delivery date")
     if (!timeSlot) errors.push("Please select a time slot")
     if (!homeAddress.trim()) errors.push("Please enter your delivery address")
+
+    // Check if "No Packaging" is selected
+    const selectedOption = packagingOptions.find(opt => opt.id === selectedPackaging)
+    if (selectedOption && (selectedOption.name.toLowerCase().includes('no packaging') || selectedOption.fee === 0)) {
+      errors.push("Please select a valid packaging option (Nylon or Carton)")
+    }
 
     if (errors.length > 0) {
       addToast({
@@ -432,6 +461,12 @@ useEffect(() => {
     () => deliveryLocations.find(loc => loc.slug === selectedLocation),
     [deliveryLocations, selectedLocation]
   )
+
+  // Check if packaging option is "No Packaging"
+  const isNoPackagingSelected = useMemo(() => {
+    const selectedOption = packagingOptions.find(opt => opt.id === selectedPackaging)
+    return selectedOption && (selectedOption.name.toLowerCase().includes('no packaging') || selectedOption.fee === 0)
+  }, [selectedPackaging, packagingOptions])
 
   if (loading) {
     return (
@@ -590,7 +625,7 @@ useEffect(() => {
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
-                <RadioGroup value={deliveryType} onValueChange={(value: "home") => setDeliveryType(value)}>
+                <RadioGroup value={deliveryType} onValueChange={(value: "home" | "pickup") => setDeliveryType(value)}>
                   {/* Home Delivery - Active */}
                   <div className="flex items-center space-x-2 p-3 border-2 border-primary rounded-lg bg-white">
                     <RadioGroupItem value="home" id="home" />
@@ -600,17 +635,15 @@ useEffect(() => {
                     </Label>
                   </div>
                   
-                  {/* Pickup Point - Coming Soon (Blurred) */}
+                  {/* Pickup Point - Visible but disabled */}
                   <div className="relative">
-                    <div className="flex items-center space-x-2 p-3 border rounded-lg bg-gray-50 blur-sm pointer-events-none opacity-40">
+                    <div className="flex items-center space-x-2 p-3 border rounded-lg bg-gray-50 opacity-60">
                       <RadioGroupItem value="pickup" id="pickup" disabled />
-                      <Label htmlFor="pickup" className="flex-1 flex items-center text-sm sm:text-base">
+                      <Label htmlFor="pickup" className="flex-1 flex items-center text-sm sm:text-base cursor-not-allowed">
                         <Package className="h-4 w-4 mr-2 flex-shrink-0" />
-                        Pickup Point
+                        <span>Pickup Point</span>
                       </Label>
-                    </div>
-                    <div className="absolute inset-0 flex items-center justify-center">
-                      <span className="bg-orange-500 text-white px-3 py-1 rounded-full text-xs font-semibold shadow-lg">
+                      <span className="bg-orange-500 text-white px-2 py-0.5 rounded-full text-xs font-semibold">
                         Coming Soon
                       </span>
                     </div>
@@ -692,32 +725,65 @@ useEffect(() => {
                 <CardHeader>
                   <CardTitle className="flex items-center space-x-2 text-base sm:text-lg">
                     <Gift className="h-5 w-5" />
-                    <span>Packaging Option *</span>
+                    <span>Packaging Option * <span className="text-sm font-normal text-muted-foreground">(Required)</span></span>
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3">
                   {loadingPackaging ? (
                     <div className="animate-pulse h-20 bg-gray-200 rounded"></div>
                   ) : (
-                    <RadioGroup value={selectedPackaging} onValueChange={setSelectedPackaging}>
-                      {packagingOptions.map((option) => (
-                        <div
-                          key={option.id}
-                          className={`flex items-start space-x-2 p-3 border rounded-lg hover:bg-gray-50 cursor-pointer transition-colors ${
-                            selectedPackaging === option.id ? 'border-primary bg-primary/5' : ''
-                          }`}
-                        >
-                          <RadioGroupItem value={option.id} id={option.id} className="mt-1" />
-                          <Label htmlFor={option.id} className="flex-1 cursor-pointer">
-                            <div className="font-medium text-sm sm:text-base">{option.name}</div>
-                            <div className="text-xs sm:text-sm text-muted-foreground mt-1">{option.description}</div>
-                            <div className="text-sm font-medium text-blue-600 mt-1">
-                              {option.fee === 0 ? "Free" : `₦${option.fee.toLocaleString()}`}
+                    <>
+                      <RadioGroup value={selectedPackaging} onValueChange={setSelectedPackaging}>
+                        {organizedPackagingOptions.map((option) => {
+                          const isNoPackaging = option.name.toLowerCase().includes('no packaging') || option.fee === 0
+                          const isDisabled = isNoPackaging
+                          
+                          return (
+                            <div
+                              key={option.id}
+                              className={`flex items-start space-x-2 p-3 border rounded-lg transition-colors ${
+                                isDisabled
+                                  ? 'bg-gray-50 opacity-50 cursor-not-allowed'
+                                  : selectedPackaging === option.id
+                                  ? 'border-primary bg-primary/5 hover:bg-primary/10 cursor-pointer'
+                                  : 'hover:bg-gray-50 cursor-pointer'
+                              }`}
+                            >
+                              <RadioGroupItem 
+                                value={option.id} 
+                                id={option.id} 
+                                className="mt-1" 
+                                disabled={isDisabled}
+                              />
+                              <Label 
+                                htmlFor={option.id} 
+                                className={`flex-1 ${isDisabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}
+                              >
+                                <div className="font-medium text-sm sm:text-base flex items-center gap-2">
+                                  {option.name}
+                                  {isDisabled && (
+                                    <span className="text-xs bg-red-100 text-red-700 px-2 py-0.5 rounded-full font-normal">
+                                      Not Available
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-xs sm:text-sm text-muted-foreground mt-1">{option.description}</div>
+                                <div className={`text-sm font-medium mt-1 ${isDisabled ? 'text-gray-400' : 'text-blue-600'}`}>
+                                  {option.fee === 0 ? "Free" : `₦${option.fee.toLocaleString()}`}
+                                </div>
+                              </Label>
                             </div>
-                          </Label>
+                          )
+                        })}
+                      </RadioGroup>
+                      
+                      {isNoPackagingSelected && (
+                        <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-800 flex items-start space-x-2">
+                          <AlertCircle className="h-4 w-4 mt-0.5 flex-shrink-0" />
+                          <span>Please select a valid packaging option (Nylon or Carton) to proceed.</span>
                         </div>
-                      ))}
-                    </RadioGroup>
+                      )}
+                    </>
                   )}
                 </CardContent>
               </Card>
@@ -762,10 +828,26 @@ useEffect(() => {
                 )}
               </CardContent>
             </Card>
+
+            {/* Scroll indicator for mobile - Hidden on desktop */}
+            <div className="lg:hidden flex justify-center items-center py-4 animate-bounce">
+              <div className="text-center">
+                <ChevronDown className="h-6 w-6 mx-auto text-primary" />
+                <p className="text-xs text-muted-foreground mt-1">Scroll down to view order summary</p>
+              </div>
+            </div>
           </div>
 
           {/* Order Summary - Sticky on Desktop */}
           <div className="space-y-4 sm:space-y-6">
+            {/* Desktop scroll indicator */}
+            <div className="hidden lg:flex justify-center items-center animate-bounce mb-2">
+              <div className="text-center">
+                <ChevronDown className="h-5 w-5 mx-auto text-primary" />
+                <p className="text-xs text-muted-foreground mt-1">More info below</p>
+              </div>
+            </div>
+
             <Card className="lg:sticky lg:top-4">
               <CardHeader>
                 <CardTitle className="flex items-center space-x-2 text-base sm:text-lg">
@@ -860,7 +942,7 @@ useEffect(() => {
                     <Button
                       onClick={handleProceedToPayment}
                       className="w-full h-11 sm:h-12 text-sm sm:text-base font-semibold"
-                      disabled={submitting || calculatingTotals || !selectedLocation || !selectedPackaging}
+                      disabled={submitting || calculatingTotals || !selectedLocation || !selectedPackaging || isNoPackagingSelected}
                     >
                       <CreditCard className="h-4 w-4 sm:h-5 sm:w-5 mr-2" />
                       {submitting ? "Processing..." : `Pay ₦${orderTotals?.grand_total.toLocaleString() || 0}`}
@@ -914,6 +996,45 @@ useEffect(() => {
         </div>
       </div>
       <ToastContainer toasts={toasts} onClose={removeToast} />
+      
+      <style jsx global>{`
+        @keyframes bounce {
+          0%, 100% {
+            transform: translateY(0);
+          }
+          50% {
+            transform: translateY(-10px);
+          }
+        }
+        
+        .animate-bounce {
+          animation: bounce 2s infinite;
+        }
+
+        /* Smooth scrolling for better UX */
+        html {
+          scroll-behavior: smooth;
+        }
+
+        /* Custom scrollbar for cart items */
+        .overflow-y-auto::-webkit-scrollbar {
+          width: 6px;
+        }
+
+        .overflow-y-auto::-webkit-scrollbar-track {
+          background: #f1f1f1;
+          border-radius: 3px;
+        }
+
+        .overflow-y-auto::-webkit-scrollbar-thumb {
+          background: #888;
+          border-radius: 3px;
+        }
+
+        .overflow-y-auto::-webkit-scrollbar-thumb:hover {
+          background: #555;
+        }
+      `}</style>
     </div>
   )
 }

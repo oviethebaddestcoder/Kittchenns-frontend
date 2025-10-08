@@ -40,6 +40,8 @@ import {
 import Link from "next/link";
 import { useAdminData } from "@/hooks/use-admin";
 import { Badge } from "@/components/ui/badge";
+import { CATEGORIES, getCategoryById } from "@/lib/categories";
+import { getMeasurementUnitsByProductCategory } from "@/lib/measurement-units";
 
 interface ProductPurchaseOption {
   id: string;
@@ -87,50 +89,6 @@ interface Product {
   product_purchase_options: ProductPurchaseOption[];
 }
 
-// Measurement units data
-const MEASUREMENT_UNITS = [
-  // Millet category
-  { id: '4c4259c2-1a87-4a8b-bd85-e1e7f9e5a06b', name: 'paint', displayName: '1 Paint', categoryType: 'millet', conversionFactor: '1.00', isActive: true, displayOrder: 1 },
-  { id: '0b23044d-b438-4a5d-9ed2-5dba9705dc75', name: '2paint', displayName: '2 Paints', categoryType: 'millet', conversionFactor: '1.00', isActive: true, displayOrder: 2 },
-  { id: 'fdd1027f-09e9-421e-ac51-95b170754d95', name: '3paint', displayName: '3 Paints', categoryType: 'millet', conversionFactor: '1.00', isActive: true, displayOrder: 3 },
-  
-  // Egg category
-  { id: 'f3ff8fa9-3f74-4548-b6fc-8eeab38e4138', name: 'piece', displayName: 'Piece', categoryType: 'egg', conversionFactor: '1.00', isActive: true, displayOrder: 1 },
-  { id: '1c529ac7-2b8b-45de-b8a1-59a000f00d59', name: 'half_crate', displayName: 'Half Crate', categoryType: 'egg', conversionFactor: '1.00', isActive: true, displayOrder: 2 },
-  { id: '27b27c83-8277-4477-9baa-2c0f653059ba', name: 'full_crate', displayName: 'Full Crate', categoryType: 'egg', conversionFactor: '1.00', isActive: true, displayOrder: 3 },
-  
-  // Poultry/Fish category
-  { id: 'bea29877-bbeb-4229-aa17-d35984603213', name: 'half_carton', displayName: 'Half Carton', categoryType: 'poultry_fish', conversionFactor: '1.00', isActive: true, displayOrder: 1 },
-  { id: '2cdee469-fc47-42c6-b994-9805aa840383', name: 'full_carton', displayName: 'Full Carton', categoryType: 'poultry_fish', conversionFactor: '1.00', isActive: true, displayOrder: 2 },
-  
-  // Yam category
-  { id: 'fa479854-450a-4ed9-8ac0-782346590dc8', name: 'tuber', displayName: '1 Tuber', categoryType: 'yam', conversionFactor: '1.00', isActive: true, displayOrder: 1 },
-  { id: '8993c153-8d31-4138-a800-b06afde9e3f6', name: '2tuber', displayName: '2 Tubers', categoryType: 'yam', conversionFactor: '1.00', isActive: true, displayOrder: 2 },
-  { id: '52e3c589-7711-4a97-a2e3-a18ab4b7763c', name: '3tuber', displayName: '3 Tubers', categoryType: 'yam', conversionFactor: '1.00', isActive: true, displayOrder: 3 },
-  
-  // Grains category
-  { id: '5f816bce-1bb0-4923-8a51-9eb8ed21b62f', name: 'paint', displayName: '1 Paint', categoryType: 'grains', conversionFactor: '1.00', isActive: true, displayOrder: 1 },
-  { id: 'a6ad8a5f-d6bc-46ad-b7d8-67296efbbe98', name: '2paint', displayName: '2 Paints', categoryType: 'grains', conversionFactor: '1.00', isActive: true, displayOrder: 2 },
-  { id: 'db73891c-711a-49d6-b367-b52a6acc6a63', name: '3paint', displayName: '3 Paints', categoryType: 'grains', conversionFactor: '1.00', isActive: true, displayOrder: 3 },
-  { id: 'a491f1af-deef-4767-a710-58dc55219e8c', name: 'half_bag', displayName: 'Half Bag', categoryType: 'grains', conversionFactor: '1.00', isActive: true, displayOrder: 4 },
-  { id: '576894b7-c374-44ed-a9c9-4af8f20dd186', name: 'full_bag', displayName: 'Full Bag', categoryType: 'grains', conversionFactor: '1.00', isActive: true, displayOrder: 5 },
-  
-  // Vegetable category
-  { id: 'a11a04e5-92bc-43f4-8907-c7e27a83a357', name: 'bunch', displayName: '1 Bunch', categoryType: 'vegetable', conversionFactor: '1.00', isActive: true, displayOrder: 1 },
-  { id: '91aa9c35-553e-4bd3-899f-9d47a1f85a2a', name: '2bunch', displayName: '2 Bunches', categoryType: 'vegetable', conversionFactor: '1.00', isActive: true, displayOrder: 2 },
-  { id: '60411851-c5ca-4a5c-84d1-a1bee9d7270f', name: '3bunch', displayName: '3 Bunches', categoryType: 'vegetable', conversionFactor: '1.00', isActive: true, displayOrder: 3 },
-  
-  // Canned category
-  { id: 'eb4b7c7a-c5e9-41d5-91bc-751e86489f86', name: '250ml', displayName: '250ml', categoryType: 'canned', conversionFactor: '1.00', isActive: true, displayOrder: 1 },
-  { id: 'f68b8bc4-93cc-4cbd-9aed-c69caf209f40', name: '500ml', displayName: '500ml', categoryType: 'canned', conversionFactor: '1.00', isActive: true, displayOrder: 2 },
-  { id: 'e7fd36ed-ce56-4514-b4dd-b64c6e9d0532', name: '1l', displayName: '1 Liter', categoryType: 'canned', conversionFactor: '1.00', isActive: true, displayOrder: 3 },
-  { id: '9c9ef58c-e9f2-41fe-a6fd-92338c31fc71', name: '2l', displayName: '2 Liters', categoryType: 'canned', conversionFactor: '1.00', isActive: true, displayOrder: 4 },
-  { id: '59276402-5757-4f4c-9aa4-985405d0dcf5', name: '5l', displayName: '5 Liters', categoryType: 'canned', conversionFactor: '1.00', isActive: true, displayOrder: 5 },
-  
-  // Fruit category
-  { id: 'c7b8d26a-b3ce-48d5-ae14-f934c1d2da24', name: 'price_only', displayName: 'Price', categoryType: 'fruit', conversionFactor: '1.00', isActive: true, displayOrder: 1 },
-];
-
 export default function ProductDetailPage() {
   const router = useRouter();
   const params = useParams();
@@ -144,64 +102,12 @@ export default function ProductDetailPage() {
   const [product, setProduct] = useState<Product | null>(null);
   const { token } = useAdminData();
 
-  const [categories] = useState([
-    {
-      id: "6c3d7ab6-af32-476d-a56d-1e886e815187",
-      name: "Spices",
-      category_type: "spices"
-    },
-    {
-      id: "92fd5026-6b71-4ec4-a74f-65860dce1ca3",
-      name: "Pasta",
-      category_type: "pasta"
-    },
-    {
-      id: "bad05684-d50c-4b95-93fe-eb1427825c5e",
-      name: "Proteins",
-      category_type: "poultry_fish"
-    },
-    {
-      id: "efbd58d3-db2e-45d3-9bcb-fc82cb44f6fc",
-      name: "Vegetables",
-      category_type: "vegetable"
-    },
-    {
-      id: "f96d50c6-3af4-4148-8353-7999d23687ce",
-      name: "Oils",
-      category_type: "canned"
-    },
-    {
-      id: "grains-cat",
-      name: "Grains",
-      category_type: "grains"
-    },
-    {
-      id: "millet-cat",
-      name: "Millet",
-      category_type: "millet"
-    },
-    {
-      id: "egg-cat",
-      name: "Eggs",
-      category_type: "egg"
-    },
-    {
-      id: "yam-cat",
-      name: "Yam",
-      category_type: "yam"
-    },
-    {
-      id: "fruit-cat",
-      name: "Fruits",
-      category_type: "fruit"
-    },
-  ]);
-
   // Form state for update
   const [formData, setFormData] = useState({
     name: "",
     slug: "",
     category_id: "",
+    category_type: "",
     short_description: "",
     long_description: "",
     origin_source: "",
@@ -220,12 +126,10 @@ export default function ProductDetailPage() {
   // Purchase options form state
   const [purchaseOptions, setPurchaseOptions] = useState<ProductPurchaseOption[]>([]);
 
-  // Get measurement units by category type
-  const getMeasurementUnitsByCategory = (categoryType: string) => {
-    return MEASUREMENT_UNITS
-      .filter(unit => unit.categoryType === categoryType && unit.isActive)
-      .sort((a, b) => a.displayOrder - b.displayOrder);
-  };
+  // Get measurement units based on selected category
+  const selectedCategory = getCategoryById(formData.category_id);
+  const categoryType = selectedCategory?.category_type || '';
+  const measurementUnits = categoryType ? getMeasurementUnitsByProductCategory(categoryType) : [];
 
   // Fetch product details
   const fetchProduct = async () => {
@@ -256,6 +160,7 @@ export default function ProductDetailPage() {
           name: productData.name || "",
           slug: productData.slug || "",
           category_id: productData.category_id || "",
+          category_type: productData.category_type || "",
           short_description: productData.short_description || "",
           long_description: productData.long_description || "",
           origin_source: productData.origin_source || "",
@@ -312,6 +217,34 @@ export default function ProductDetailPage() {
         slug: generateSlug(value as string),
       }));
     }
+
+    // When category changes, also update category_type
+    if (field === "category_id") {
+      const selectedCat = getCategoryById(value as string);
+      if (selectedCat) {
+        setFormData((prev) => ({
+          ...prev,
+          category_type: selectedCat.category_type,
+        }));
+        
+        console.log("Category selected:", {
+          category_id: selectedCat.id,
+          category_type: selectedCat.category_type,
+          name: selectedCat.name
+        });
+      }
+      
+      // Reset purchase options when category changes
+      if (purchaseOptions.length > 0) {
+        const resetOptions = confirm(
+          "Changing the category will reset purchase options. Continue?"
+        );
+        if (!resetOptions) {
+          return;
+        }
+        setPurchaseOptions([]);
+      }
+    }
   };
 
   const addGalleryImage = () => {
@@ -339,9 +272,6 @@ export default function ProductDetailPage() {
 
   // Purchase Options Functions
   const addPurchaseOption = () => {
-    const selectedCategory = categories.find(cat => cat.id === formData.category_id);
-    const measurementUnits = selectedCategory ? getMeasurementUnitsByCategory(selectedCategory.category_type) : [];
-    
     if (measurementUnits.length === 0) {
       addToast({
         type: "error",
@@ -355,43 +285,57 @@ export default function ProductDetailPage() {
       ? Math.max(...purchaseOptions.map(opt => opt.display_order)) + 1 
       : 1;
 
+    const firstUnit = measurementUnits[0];
+
     setPurchaseOptions(prev => [
       ...prev,
       {
         id: `new-${Date.now()}`,
-        measurement_unit_id: measurementUnits[0]?.id || "",
+        measurement_unit_id: firstUnit.id,
         price: 0,
         grinding_fee: 0,
         is_available: true,
         display_order: nextDisplayOrder,
-        measurement_units: measurementUnits[0]
-          ? {
-              id: measurementUnits[0].id,
-              name: measurementUnits[0].name,
-              display_name: measurementUnits[0].displayName,
-              category_type: measurementUnits[0].categoryType,
-              display_order: measurementUnits[0].displayOrder,
-              conversion_factor: Number(measurementUnits[0].conversionFactor),
-              is_active: measurementUnits[0].isActive,
-            }
-          : {
-              id: "",
-              name: "",
-              display_name: "",
-              category_type: "",
-              display_order: 0,
-              conversion_factor: 1,
-              is_active: true,
-            }
+        measurement_units: {
+          id: firstUnit.id,
+          name: firstUnit.name,
+          display_name: firstUnit.displayName,
+          category_type: firstUnit.categoryType,
+          display_order: firstUnit.displayOrder,
+          conversion_factor: Number(firstUnit.conversionFactor),
+          is_active: firstUnit.isActive,
+        }
       },
     ]);
   };
 
   const updatePurchaseOption = (index: number, field: string, value: any) => {
     setPurchaseOptions(prev =>
-      prev.map((option, i) =>
-        i === index ? { ...option, [field]: value } : option
-      )
+      prev.map((option, i) => {
+        if (i === index) {
+          // If updating measurement_unit_id, also update the measurement_units object
+          if (field === "measurement_unit_id") {
+            const selectedUnit = measurementUnits.find(unit => unit.id === value);
+            if (selectedUnit) {
+              return {
+                ...option,
+                measurement_unit_id: value,
+                measurement_units: {
+                  id: selectedUnit.id,
+                  name: selectedUnit.name,
+                  display_name: selectedUnit.displayName,
+                  category_type: selectedUnit.categoryType,
+                  display_order: selectedUnit.displayOrder,
+                  conversion_factor: Number(selectedUnit.conversionFactor),
+                  is_active: selectedUnit.isActive,
+                }
+              };
+            }
+          }
+          return { ...option, [field]: value };
+        }
+        return option;
+      })
     );
   };
 
@@ -408,6 +352,7 @@ export default function ProductDetailPage() {
         name: formData.name,
         slug: formData.slug,
         category_id: formData.category_id,
+        category_type: formData.category_type,
         short_description: formData.short_description,
         long_description: formData.long_description,
         origin_source: formData.origin_source,
@@ -422,6 +367,12 @@ export default function ProductDetailPage() {
         is_heavy: formData.is_heavy,
         supports_grinding: formData.supports_grinding,
       };
+
+      console.log("✅ Updating product with:", {
+        category_id: payload.category_id,
+        category_type: payload.category_type,
+        name: payload.name
+      });
 
       const response = await fetch(
         `${process.env.NEXT_PUBLIC_API_BASE_URL}/admin/products/${productId}`,
@@ -630,9 +581,6 @@ export default function ProductDetailPage() {
     );
   }
 
-  const selectedCategory = categories.find(cat => cat.id === formData.category_id);
-  const measurementUnits = selectedCategory ? getMeasurementUnitsByCategory(selectedCategory.category_type) : [];
-
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Header */}
@@ -691,12 +639,13 @@ export default function ProductDetailPage() {
                     <CardTitle>Purchase Options</CardTitle>
                     <CardDescription>
                       Manage product purchase options and pricing
+                      {formData.category_type && ` for ${selectedCategory?.name}`}
                     </CardDescription>
                   </div>
                   <Button 
                     onClick={addPurchaseOption}
                     size="sm"
-                    disabled={!formData.category_id}
+                    disabled={!formData.category_id || measurementUnits.length === 0}
                   >
                     <Plus className="h-4 w-4 mr-2" />
                     Add Option
@@ -704,15 +653,19 @@ export default function ProductDetailPage() {
                 </div>
               </CardHeader>
               <CardContent>
-                {!formData.category_id && (
+                {!formData.category_id ? (
                   <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-4">
                     <p className="text-yellow-800 text-sm">
                       Please select a category in the product form to see available measurement units.
                     </p>
                   </div>
-                )}
-
-                {purchaseOptions.length === 0 ? (
+                ) : measurementUnits.length === 0 ? (
+                  <div className="text-center py-8 text-gray-500">
+                    <Package className="h-12 w-12 mx-auto mb-4 text-gray-300" />
+                    <p>No measurement units available for {formData.category_type} category</p>
+                    <p className="text-sm">Please select a different category</p>
+                  </div>
+                ) : purchaseOptions.length === 0 ? (
                   <div className="text-center py-8 text-gray-500">
                     <ShoppingCart className="h-12 w-12 mx-auto mb-4 text-gray-300" />
                     <p>No purchase options added yet</p>
@@ -738,13 +691,9 @@ export default function ProductDetailPage() {
                             <Label>Measurement Unit *</Label>
                             <Select
                               value={option.measurement_unit_id}
-                              onValueChange={(value) => {
-                                const selectedUnit = measurementUnits.find(unit => unit.id === value);
-                                updatePurchaseOption(index, "measurement_unit_id", value);
-                                if (selectedUnit) {
-                                  updatePurchaseOption(index, "measurement_units", selectedUnit);
-                                }
-                              }}
+                              onValueChange={(value) =>
+                                updatePurchaseOption(index, "measurement_unit_id", value)
+                              }
                             >
                               <SelectTrigger>
                                 <SelectValue placeholder="Select unit" />
@@ -882,13 +831,26 @@ export default function ProductDetailPage() {
                           <SelectValue placeholder="Select a category" />
                         </SelectTrigger>
                         <SelectContent>
-                          {categories.map((category) => (
+                          {CATEGORIES.map((category) => (
                             <SelectItem key={category.id} value={category.id}>
                               {category.name}
                             </SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
+                      {formData.category_type && (
+                        <div className="mt-2 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                          <p className="text-sm text-blue-700">
+                            <span className="font-semibold">Category:</span> {selectedCategory?.name}
+                          </p>
+                          <p className="text-sm text-blue-700">
+                            <span className="font-semibold">Category Type:</span> {formData.category_type}
+                          </p>
+                          <p className="text-xs text-blue-600 mt-1">
+                            Available measurement units: {measurementUnits.length}
+                          </p>
+                        </div>
+                      )}
                     </div>
 
                     <div className="space-y-2">
@@ -1175,6 +1137,15 @@ export default function ProductDetailPage() {
                       )}
                     </p>
                   </div>
+
+                  {product.category_type && (
+                    <div>
+                      <Label className="text-sm font-medium text-gray-500">Category Type</Label>
+                      <p className="mt-1">
+                        <Badge variant="outline">{product.category_type}</Badge>
+                      </p>
+                    </div>
+                  )}
 
                   <div>
                     <Label className="text-sm font-medium text-gray-500">Short Description</Label>

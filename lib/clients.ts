@@ -1,5 +1,5 @@
 // API Client Configuration
-const API_BASE_URL = "https://a60f84467a9c.ngrok-free.app/api"
+const API_BASE_URL = "https://ee30fffa45e0.ngrok-free.app/api"
 
 export interface ApiResponse<T = any> {
   success: boolean

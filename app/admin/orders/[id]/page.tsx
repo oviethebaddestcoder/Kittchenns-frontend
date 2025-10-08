@@ -116,19 +116,15 @@ export default function OrderDetailPage() {
   const router = useRouter();
   const orderId = params.id as string;
  
-  // Status options
   const statusOptions = [
     { value: "pending", label: "Pending" },
     { value: "confirmed", label: "Confirmed" },
-    { value: "processing", label: "Processing" },
-    { value: "packed", label: "Packed" },
     { value: "out_for_delivery", label: "Out for Delivery" },
     { value: "delivered", label: "Delivered" },
     { value: "cancelled", label: "Cancelled" },
     { value: "failed", label: "Failed" },
   ];
 
-  // Fetch order details
   const fetchOrder = async () => {
     try {
       if (!token) return;
@@ -167,7 +163,6 @@ export default function OrderDetailPage() {
     }
   };
 
-  // Load order data
   useEffect(() => {
     if (isLoggedIn && orderId) {
       fetchOrder();
@@ -177,38 +172,34 @@ export default function OrderDetailPage() {
   const getStatusBadge = (status: string) => {
     switch (status) {
       case "pending":
-        return <Badge className="bg-yellow-600 hover:bg-yellow-700">Pending</Badge>;
+        return <Badge className="bg-yellow-600 hover:bg-yellow-700 text-xs sm:text-sm">Pending</Badge>;
       case "confirmed":
-        return <Badge className="bg-blue-600 hover:bg-blue-700">Confirmed</Badge>;
-      case "processing":
-        return <Badge className="bg-purple-600 hover:bg-purple-700">Processing</Badge>;
-      case "packed":
-        return <Badge className="bg-indigo-600 hover:bg-indigo-700">Packed</Badge>;
+        return <Badge className="bg-blue-600 hover:bg-blue-700 text-xs sm:text-sm">Confirmed</Badge>;
       case "out_for_delivery":
-        return <Badge className="bg-orange-600 hover:bg-orange-700">Out for Delivery</Badge>;
+        return <Badge className="bg-orange-600 hover:bg-orange-700 text-xs sm:text-sm">Out for Delivery</Badge>;
       case "delivered":
-        return <Badge className="bg-green-600 hover:bg-green-700">Delivered</Badge>;
+        return <Badge className="bg-green-600 hover:bg-green-700 text-xs sm:text-sm">Delivered</Badge>;
       case "cancelled":
-        return <Badge variant="destructive">Cancelled</Badge>;
+        return <Badge variant="destructive" className="text-xs sm:text-sm">Cancelled</Badge>;
       case "failed":
-        return <Badge className="bg-red-600 hover:bg-red-700">Failed</Badge>;
+        return <Badge className="bg-red-600 hover:bg-red-700 text-xs sm:text-sm">Failed</Badge>;
       default:
-        return <Badge variant="secondary">{status}</Badge>;
+        return <Badge variant="secondary" className="text-xs sm:text-sm">{status}</Badge>;
     }
   };
 
   const getPaymentStatusBadge = (paymentStatus: string) => {
     switch (paymentStatus) {
       case "paid":
-        return <Badge className="bg-green-600 hover:bg-green-700">Paid</Badge>;
+        return <Badge className="bg-green-600 hover:bg-green-700 text-xs sm:text-sm">Paid</Badge>;
       case "pending":
-        return <Badge className="bg-yellow-600 hover:bg-yellow-700">Pending</Badge>;
+        return <Badge className="bg-yellow-600 hover:bg-yellow-700 text-xs sm:text-sm">Pending</Badge>;
       case "failed":
-        return <Badge variant="destructive">Failed</Badge>;
+        return <Badge variant="destructive" className="text-xs sm:text-sm">Failed</Badge>;
       case "refunded":
-        return <Badge className="bg-gray-600 hover:bg-gray-700">Refunded</Badge>;
+        return <Badge className="bg-gray-600 hover:bg-gray-700 text-xs sm:text-sm">Refunded</Badge>;
       default:
-        return <Badge variant="secondary">{paymentStatus}</Badge>;
+        return <Badge variant="secondary" className="text-xs sm:text-sm">{paymentStatus}</Badge>;
     }
   };
 
@@ -226,14 +217,13 @@ export default function OrderDetailPage() {
     return `₦${amount?.toLocaleString() || '0'}`;
   };
 
-  // Update order status
   const updateOrderStatus = async (newStatus: string) => {
     if (!order) return;
 
     try {
       setUpdatingStatus(true);
       const response = await fetch(
-        process.env.NEXT_PUBLIC_API_BASE_URL + `/api/admin/orders/${orderId}/status`,
+        process.env.NEXT_PUBLIC_API_BASE_URL + `/admin/orders/${orderId}/status`,
         {
           method: "PATCH",
           headers: {
@@ -268,7 +258,6 @@ export default function OrderDetailPage() {
     }
   };
 
-  // Cancel order
   const cancelOrder = async (reason: string) => {
     if (!order) return;
 
@@ -316,17 +305,14 @@ export default function OrderDetailPage() {
     }
   };
 
-  // Check if order can be cancelled
   const canCancelOrder = (order: Order) => {
     return !['cancelled', 'delivered', 'failed'].includes(order.status);
   };
 
-  // Check if order status can be updated
   const canUpdateStatus = (order: Order) => {
     return !['cancelled', 'delivered', 'failed'].includes(order.status);
   };
 
-  // Print order details
   const handlePrint = () => {
     window.print();
   };
@@ -334,19 +320,19 @@ export default function OrderDetailPage() {
   if (loading) {
     return (
       <div className="min-h-screen bg-gray-50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-          <div className="flex items-center gap-4 mb-6">
-            <Skeleton className="h-6 w-6" />
-            <Skeleton className="h-6 w-48" />
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 lg:px-8 py-4 sm:py-6">
+          <div className="flex items-center gap-3 sm:gap-4 mb-4 sm:mb-6">
+            <Skeleton className="h-5 w-5 sm:h-6 sm:w-6" />
+            <Skeleton className="h-5 w-32 sm:h-6 sm:w-48" />
           </div>
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-2 space-y-6">
-              <Skeleton className="h-32 w-full" />
-              <Skeleton className="h-64 w-full" />
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
+            <div className="lg:col-span-2 space-y-4 sm:space-y-6">
+              <Skeleton className="h-28 sm:h-32 w-full" />
+              <Skeleton className="h-48 sm:h-64 w-full" />
             </div>
-            <div className="space-y-6">
-              <Skeleton className="h-48 w-full" />
-              <Skeleton className="h-32 w-full" />
+            <div className="space-y-4 sm:space-y-6">
+              <Skeleton className="h-40 sm:h-48 w-full" />
+              <Skeleton className="h-28 sm:h-32 w-full" />
             </div>
           </div>
         </div>
@@ -356,20 +342,20 @@ export default function OrderDetailPage() {
 
   if (!order) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <Card>
-          <CardContent className="p-12 text-center">
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
+        <Card className="w-full max-w-md">
+          <CardContent className="p-8 sm:p-12 text-center">
             <div className="text-gray-400 mb-4">
-              <Package className="h-16 w-16 mx-auto mb-4" />
-              <p className="text-lg font-medium text-gray-900 mb-2">
+              <Package className="h-12 w-12 sm:h-16 sm:w-16 mx-auto mb-4" />
+              <p className="text-base sm:text-lg font-medium text-gray-900 mb-2">
                 Order Not Found
               </p>
-              <p className="text-gray-600">
+              <p className="text-sm sm:text-base text-gray-600">
                 The order you're looking for doesn't exist or you don't have permission to view it.
               </p>
             </div>
             <Link href="/admin/orders">
-              <Button>
+              <Button className="w-full sm:w-auto">
                 <ArrowLeft className="h-4 w-4 mr-2" />
                 Back to Orders
               </Button>
@@ -384,64 +370,50 @@ export default function OrderDetailPage() {
     <div className="min-h-screen bg-gray-50">
       {/* Header Section */}
       <div className="bg-white border-b border-gray-200 print:hidden">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-4 mb-4 sm:mb-0">
-              <Link href="/admin/orders">
-                <Button variant="outline" size="sm">
-                  <ArrowLeft className="h-4 w-4 mr-2" />
-                  Back to Orders
-                </Button>
-              </Link>
-              <div>
-                <h1 className="text-2xl font-bold text-gray-900">
-                  Order Details
-                </h1>
-                <p className="text-gray-600 mt-1">
-                  {order.order_number}
-                </p>
-              </div>
-            </div>
-            <div className="flex gap-2">
-              <Button variant="outline" size="sm" onClick={handlePrint}>
-                <Printer className="h-4 w-4 mr-2" />
-                Print
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 lg:px-8 py-4 sm:py-6">
+          <div className="flex flex-col space-y-3 sm:space-y-4">
+            <Link href="/admin/orders">
+              <Button variant="outline" size="sm" className="w-full sm:w-auto">
+                <ArrowLeft className="h-4 w-4 mr-2" />
+                Back to Orders
               </Button>
-              {/* <Button variant="outline" size="sm">
-                <Download className="h-4 w-4 mr-2" />
-                Export
-              </Button> */}
+            </Link>
+            <div>
+              <h1 className="text-xl sm:text-2xl font-bold text-gray-900">
+                Order Details
+              </h1>
+              <p className="text-sm sm:text-base text-gray-600 mt-1 break-all">
+                {order.order_number}
+              </p>
             </div>
           </div>
         </div>
       </div>
 
       {/* Main Content */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="max-w-7xl mx-auto px-3 sm:px-4 lg:px-8 py-4 sm:py-6">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
           {/* Left Column - Order Items and Details */}
-          <div className="lg:col-span-2 space-y-6">
+          <div className="lg:col-span-2 space-y-4 sm:space-y-6">
             {/* Order Status Card */}
             <Card>
-              <CardContent className="p-6">
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                  <div className="flex items-center gap-4">
-                    <div className="flex items-center gap-2">
-                      {getStatusBadge(order.status)}
-                      {getPaymentStatusBadge(order.payment_status)}
-                    </div>
-                    <div className="text-sm text-gray-600">
-                      Created: {formatDate(order.created_at)}
-                    </div>
+              <CardContent className="p-4 sm:p-6">
+                <div className="flex flex-col space-y-3 sm:space-y-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {getStatusBadge(order.status)}
+                    {getPaymentStatusBadge(order.payment_status)}
+                  </div>
+                  <div className="text-xs sm:text-sm text-gray-600">
+                    Created: {formatDate(order.created_at)}
                   </div>
                   
                   {canUpdateStatus(order) && (
-                    <div className="flex gap-2">
+                    <div className="flex flex-col sm:flex-row gap-2">
                       <select
                         value={order.status}
                         onChange={(e) => updateOrderStatus(e.target.value)}
                         disabled={updatingStatus}
-                        className="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent"
+                        className="flex-1 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent"
                       >
                         {statusOptions
                           .filter(option => option.value !== 'cancelled' && option.value !== 'failed')
@@ -457,10 +429,11 @@ export default function OrderDetailPage() {
                           variant="outline"
                           size="sm"
                           onClick={() => setShowCancelModal(true)}
-                          className="text-red-600 border-red-200 hover:bg-red-50"
+                          className="w-full sm:w-auto text-red-600 border-red-200 hover:bg-red-50"
                         >
-                          <X className="h-4 w-4 mr-2" />
-                          Cancel Order
+                          <X className="h-4 w-4 sm:mr-2" />
+                          <span className="hidden sm:inline">Cancel Order</span>
+                          <span className="sm:hidden">Cancel</span>
                         </Button>
                       )}
                     </div>
@@ -469,11 +442,11 @@ export default function OrderDetailPage() {
 
                 {order.cancelled_reason && (
                   <div className="mt-4 p-3 bg-red-50 border border-red-200 rounded-md">
-                    <p className="text-sm text-red-800">
+                    <p className="text-xs sm:text-sm text-red-800">
                       <strong>Cancellation Reason:</strong> {order.cancelled_reason}
                     </p>
                     {order.cancelled_at && (
-                      <p className="text-sm text-red-600 mt-1">
+                      <p className="text-xs sm:text-sm text-red-600 mt-1">
                         Cancelled on: {formatDate(order.cancelled_at)}
                       </p>
                     )}
@@ -484,26 +457,26 @@ export default function OrderDetailPage() {
 
             {/* Order Items */}
             <Card>
-              <CardContent className="p-6">
-                <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
-                  <ShoppingCart className="h-5 w-5" />
+              <CardContent className="p-4 sm:p-6">
+                <h3 className="text-base sm:text-lg font-semibold mb-3 sm:mb-4 flex items-center gap-2">
+                  <ShoppingCart className="h-4 w-4 sm:h-5 sm:w-5" />
                   Order Items
                 </h3>
-                <div className="space-y-4">
+                <div className="space-y-3 sm:space-y-4">
                   {order.order_items.map((item) => (
-                    <div key={item.id} className="flex items-center justify-between py-3 border-b border-gray-200 last:border-b-0">
+                    <div key={item.id} className="flex flex-col sm:flex-row sm:items-center sm:justify-between py-3 border-b border-gray-200 last:border-b-0 gap-3">
                       <div className="flex-1">
-                        <div className="flex items-center gap-3">
-                          <div className="bg-gray-100 rounded-lg p-2">
-                            <Package className="h-6 w-6 text-gray-400" />
+                        <div className="flex items-start gap-2 sm:gap-3">
+                          <div className="bg-gray-100 rounded-lg p-2 flex-shrink-0">
+                            <Package className="h-5 w-5 sm:h-6 sm:w-6 text-gray-400" />
                           </div>
-                          <div>
-                            <h4 className="font-medium text-gray-900">{item.product_name}</h4>
-                            <div className="flex items-center gap-4 text-sm text-gray-600 mt-1">
+                          <div className="flex-1 min-w-0">
+                            <h4 className="font-medium text-sm sm:text-base text-gray-900 break-words">{item.product_name}</h4>
+                            <div className="flex flex-wrap items-center gap-2 sm:gap-4 text-xs sm:text-sm text-gray-600 mt-1">
                               <span>Qty: {item.quantity}</span>
                               <span>Unit: {formatCurrency(item.unit_price)}</span>
                               {item.needs_grinding && (
-                                <Badge variant="outline" className="text-orange-600 border-orange-200">
+                                <Badge variant="outline" className="text-orange-600 border-orange-200 text-xs">
                                   Needs Grinding
                                 </Badge>
                               )}
@@ -511,12 +484,12 @@ export default function OrderDetailPage() {
                           </div>
                         </div>
                       </div>
-                      <div className="text-right">
-                        <div className="font-semibold text-gray-900">
+                      <div className="text-left sm:text-right pl-11 sm:pl-0">
+                        <div className="font-semibold text-sm sm:text-base text-gray-900">
                           {formatCurrency(item.subtotal)}
                         </div>
                         {item.grinding_fee > 0 && (
-                          <div className="text-sm text-gray-600">
+                          <div className="text-xs sm:text-sm text-gray-600">
                             Grinding: +{formatCurrency(item.grinding_fee)}
                           </div>
                         )}
@@ -529,44 +502,44 @@ export default function OrderDetailPage() {
 
             {/* Delivery Information */}
             <Card>
-              <CardContent className="p-6">
-                <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
-                  <Truck className="h-5 w-5" />
+              <CardContent className="p-4 sm:p-6">
+                <h3 className="text-base sm:text-lg font-semibold mb-3 sm:mb-4 flex items-center gap-2">
+                  <Truck className="h-4 w-4 sm:h-5 sm:w-5" />
                   Delivery Information
                 </h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 gap-3 sm:gap-4">
                   <div>
-                    <label className="text-sm font-medium text-gray-600">Delivery Date</label>
+                    <label className="text-xs sm:text-sm font-medium text-gray-600">Delivery Date</label>
                     <div className="flex items-center gap-2 mt-1">
-                      <Calendar className="h-4 w-4 text-gray-400" />
-                      <span className="text-gray-900">{formatDate(order.delivery_date)}</span>
+                      <Calendar className="h-3 w-3 sm:h-4 sm:w-4 text-gray-400 flex-shrink-0" />
+                      <span className="text-sm sm:text-base text-gray-900 break-words">{formatDate(order.delivery_date)}</span>
                     </div>
                   </div>
                   <div>
-                    <label className="text-sm font-medium text-gray-600">Delivery Location</label>
+                    <label className="text-xs sm:text-sm font-medium text-gray-600">Delivery Location</label>
                     <div className="flex items-center gap-2 mt-1">
-                      <MapPin className="h-4 w-4 text-gray-400" />
-                      <span className="text-gray-900">{order.delivery_location}</span>
+                      <MapPin className="h-3 w-3 sm:h-4 sm:w-4 text-gray-400 flex-shrink-0" />
+                      <span className="text-sm sm:text-base text-gray-900 break-words">{order.delivery_location}</span>
                     </div>
                   </div>
-                  <div className="md:col-span-2">
-                    <label className="text-sm font-medium text-gray-600">Delivery Address</label>
+                  <div>
+                    <label className="text-xs sm:text-sm font-medium text-gray-600">Delivery Address</label>
                     <div className="mt-1 p-3 bg-gray-50 rounded-md border border-gray-200">
-                      <p className="text-gray-900 whitespace-pre-wrap">
+                      <p className="text-sm sm:text-base text-gray-900 whitespace-pre-wrap break-words">
                         {order.delivery_points?.address || order.delivery_address}
                       </p>
                       {order.delivery_points && (
-                        <p className="text-sm text-gray-600 mt-1">
+                        <p className="text-xs sm:text-sm text-gray-600 mt-1">
                           <strong>Pickup Point:</strong> {order.delivery_points.name}
                         </p>
                       )}
                     </div>
                   </div>
                   {order.delivery_notes && (
-                    <div className="md:col-span-2">
-                      <label className="text-sm font-medium text-gray-600">Delivery Notes</label>
+                    <div>
+                      <label className="text-xs sm:text-sm font-medium text-gray-600">Delivery Notes</label>
                       <div className="mt-1 p-3 bg-blue-50 rounded-md border border-blue-200">
-                        <p className="text-blue-900">{order.delivery_notes}</p>
+                        <p className="text-sm sm:text-base text-blue-900 break-words">{order.delivery_notes}</p>
                       </div>
                     </div>
                   )}
@@ -576,57 +549,57 @@ export default function OrderDetailPage() {
           </div>
 
           {/* Right Column - Summary and Customer Info */}
-          <div className="space-y-6">
+          <div className="space-y-4 sm:space-y-6">
             {/* Order Summary */}
             <Card>
-              <CardContent className="p-6">
-                <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
-                  <FileText className="h-5 w-5" />
+              <CardContent className="p-4 sm:p-6">
+                <h3 className="text-base sm:text-lg font-semibold mb-3 sm:mb-4 flex items-center gap-2">
+                  <FileText className="h-4 w-4 sm:h-5 sm:w-5" />
                   Order Summary
                 </h3>
-                <div className="space-y-3">
-                  <div className="flex justify-between">
+                <div className="space-y-2 sm:space-y-3">
+                  <div className="flex justify-between text-sm sm:text-base">
                     <span className="text-gray-600">Subtotal</span>
                     <span className="text-gray-900">{formatCurrency(order.subtotal || 0)}</span>
                   </div>
                   {order.delivery_fee > 0 && (
-                    <div className="flex justify-between">
+                    <div className="flex justify-between text-sm sm:text-base">
                       <span className="text-gray-600">Delivery Fee</span>
                       <span className="text-gray-900">{formatCurrency(order.delivery_fee)}</span>
                     </div>
                   )}
                   {order.packaging_fee > 0 && (
-                    <div className="flex justify-between">
+                    <div className="flex justify-between text-sm sm:text-base">
                       <span className="text-gray-600">Packaging Fee</span>
                       <span className="text-gray-900">{formatCurrency(order.packaging_fee)}</span>
                     </div>
                   )}
                   {order.grinding_fee > 0 && (
-                    <div className="flex justify-between">
+                    <div className="flex justify-between text-sm sm:text-base">
                       <span className="text-gray-600">Grinding Fee</span>
                       <span className="text-gray-900">{formatCurrency(order.grinding_fee)}</span>
                     </div>
                   )}
                   {order.logistics_fee > 0 && (
-                    <div className="flex justify-between">
+                    <div className="flex justify-between text-sm sm:text-base">
                       <span className="text-gray-600">Logistics Fee</span>
                       <span className="text-gray-900">{formatCurrency(order.logistics_fee)}</span>
                     </div>
                   )}
                   {order.discount_amount > 0 && (
-                    <div className="flex justify-between text-green-600">
+                    <div className="flex justify-between text-sm sm:text-base text-green-600">
                       <span>Discount</span>
                       <span>-{formatCurrency(order.discount_amount)}</span>
                     </div>
                   )}
                   {order.vat_amount > 0 && (
-                    <div className="flex justify-between">
+                    <div className="flex justify-between text-sm sm:text-base">
                       <span className="text-gray-600">VAT</span>
                       <span className="text-gray-900">{formatCurrency(order.vat_amount)}</span>
                     </div>
                   )}
-                  <div className="border-t border-gray-200 pt-3">
-                    <div className="flex justify-between text-lg font-semibold">
+                  <div className="border-t border-gray-200 pt-2 sm:pt-3">
+                    <div className="flex justify-between text-base sm:text-lg font-semibold">
                       <span className="text-gray-900">Total</span>
                       <span className="text-gray-900">{formatCurrency(order.grand_total)}</span>
                     </div>
@@ -637,31 +610,31 @@ export default function OrderDetailPage() {
 
             {/* Customer Information */}
             <Card>
-              <CardContent className="p-6">
-                <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
-                  <User className="h-5 w-5" />
+              <CardContent className="p-4 sm:p-6">
+                <h3 className="text-base sm:text-lg font-semibold mb-3 sm:mb-4 flex items-center gap-2">
+                  <User className="h-4 w-4 sm:h-5 sm:w-5" />
                   Customer Information
                 </h3>
-                <div className="space-y-3">
+                <div className="space-y-2 sm:space-y-3">
                   <div className="flex items-center gap-2">
-                    <User className="h-4 w-4 text-gray-400" />
-                    <span className="text-gray-900">
+                    <User className="h-3 w-3 sm:h-4 sm:w-4 text-gray-400 flex-shrink-0" />
+                    <span className="text-sm sm:text-base text-gray-900 break-words">
                       {order.users.first_name} {order.users.last_name}
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Mail className="h-4 w-4 text-gray-400" />
-                    <span className="text-gray-900">{order.users.email}</span>
+                    <Mail className="h-3 w-3 sm:h-4 sm:w-4 text-gray-400 flex-shrink-0" />
+                    <span className="text-sm sm:text-base text-gray-900 break-all">{order.users.email}</span>
                   </div>
                   {(order.phone_number || order.users.phone) && (
                     <div className="flex items-center gap-2">
-                      <Phone className="h-4 w-4 text-gray-400" />
-                      <span className="text-gray-900">{order.phone_number || order.users.phone}</span>
+                      <Phone className="h-3 w-3 sm:h-4 sm:w-4 text-gray-400 flex-shrink-0" />
+                      <span className="text-sm sm:text-base text-gray-900">{order.phone_number || order.users.phone}</span>
                     </div>
                   )}
                   <div className="flex items-center gap-2">
-                    <MapPin className="h-4 w-4 text-gray-400" />
-                    <span className="text-gray-900">{order.users.location}</span>
+                    <MapPin className="h-3 w-3 sm:h-4 sm:w-4 text-gray-400 flex-shrink-0" />
+                    <span className="text-sm sm:text-base text-gray-900 break-words">{order.users.location}</span>
                   </div>
                 </div>
               </CardContent>
@@ -669,52 +642,32 @@ export default function OrderDetailPage() {
 
             {/* Payment Information */}
             <Card>
-              <CardContent className="p-6">
-                <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
-                  <CreditCard className="h-5 w-5" />
+              <CardContent className="p-4 sm:p-6">
+                <h3 className="text-base sm:text-lg font-semibold mb-3 sm:mb-4 flex items-center gap-2">
+                  <CreditCard className="h-4 w-4 sm:h-5 sm:w-5" />
                   Payment Information
                 </h3>
-                <div className="space-y-3">
-                  <div className="flex justify-between">
+                <div className="space-y-2 sm:space-y-3">
+                  <div className="flex justify-between text-sm sm:text-base">
                     <span className="text-gray-600">Payment Method</span>
                     <span className="text-gray-900 capitalize">{order.payment_method}</span>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-gray-600">Payment Status</span>
+                  <div className="flex justify-between items-center">
+                    <span className="text-sm sm:text-base text-gray-600">Payment Status</span>
                     {getPaymentStatusBadge(order.payment_status)}
                   </div>
                   {order.payment_reference && (
                     <div>
-                      <label className="text-sm font-medium text-gray-600">Reference</label>
-                      <p className="text-gray-900 text-sm font-mono mt-1">{order.payment_reference}</p>
+                      <label className="text-xs sm:text-sm font-medium text-gray-600">Reference</label>
+                      <p className="text-xs sm:text-sm text-gray-900 font-mono mt-1 break-all">{order.payment_reference}</p>
                     </div>
                   )}
                   {order.discount_code && (
                     <div>
-                      <label className="text-sm font-medium text-gray-600">Discount Code</label>
-                      <p className="text-gray-900 text-sm mt-1">{order.discount_code}</p>
+                      <label className="text-xs sm:text-sm font-medium text-gray-600">Discount Code</label>
+                      <p className="text-sm text-gray-900 mt-1">{order.discount_code}</p>
                     </div>
                   )}
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Subscription Information */}
-            <Card>
-              <CardContent className="p-6">
-                <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
-                  <Box className="h-5 w-5" />
-                  Subscription
-                </h3>
-                <div className="space-y-2">
-                  <div className="flex justify-between">
-                    <span className="text-gray-600">Package</span>
-                    <span className="text-gray-900">{order.user_subscriptions.packages.display_name}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-gray-600">Order Type</span>
-                    <span className="text-gray-900 capitalize">{order.order_type}</span>
-                  </div>
                 </div>
               </CardContent>
             </Card>
@@ -724,18 +677,19 @@ export default function OrderDetailPage() {
 
       {/* Cancel Order Modal */}
       {showCancelModal && (
-        <div className="fixed inset-0 bg-white-600 bg-opacity-50 flex items-center justify-center p-4 z-50">
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
           <Card className="w-full max-w-md">
-            <CardContent className="p-6">
-              <h3 className="text-lg font-semibold mb-4">Cancel Order</h3>
-              <p className="text-gray-600 mb-4">
+            <CardContent className="p-4 sm:p-6">
+              <h3 className="text-base sm:text-lg font-semibold mb-3 sm:mb-4">Cancel Order</h3>
+              <p className="text-sm sm:text-base text-gray-600 mb-4">
                 Are you sure you want to cancel order{" "}
-                <strong>{order.order_number}</strong>? This action cannot be undone.
+                <strong className="break-all">{order.order_number}</strong>? This action cannot be undone.
               </p>
-              <div className="flex gap-3 justify-end">
+              <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 justify-end">
                 <Button
                   variant="outline"
                   onClick={() => setShowCancelModal(false)}
+                  className="w-full sm:w-auto"
                 >
                   Keep Order
                 </Button>
@@ -743,6 +697,7 @@ export default function OrderDetailPage() {
                   variant="destructive"
                   onClick={() => cancelOrder("Cancelled by admin")}
                   disabled={cancelling}
+                  className="w-full sm:w-auto"
                 >
                   {cancelling ? "Cancelling..." : "Cancel Order"}
                 </Button>
