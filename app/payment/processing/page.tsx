@@ -129,7 +129,7 @@ export default function PaymentProcessingPage() {
           router.push(`/payment/failed?${params.toString()}`)
         }
       } catch (error) {
-        console.error("Payment processing error:", error)
+        
 
         // Redirect to failure page
         const params = new URLSearchParams({

@@ -40,7 +40,8 @@ export default function SelectLocationPage() {
       const response = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/orders/delivery-locations`, {
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('token')}`,
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
+          'ngrok-skip-browser-warning': 'true'
         }
       })
 
@@ -87,7 +88,8 @@ export default function SelectLocationPage() {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('token')}`,
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
+          'ngrok-skip-browser-warning': 'true'
         },
         body: JSON.stringify({
           location: selectedLocation

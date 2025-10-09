@@ -19,6 +19,8 @@ import { validateSignUpForm } from "@/lib/auth-validation"
 import type { SignUpFormData, FormErrors } from "@/lib/auth-types"
 import { useRouter } from "next/navigation"
 import { GoogleSignInButton } from "@/app/auth/google"
+import { PasswordInput } from "@/components/password-toggle"
+
 
 export default function SignUpPage() {
   const [formData, setFormData] = useState<SignUpFormData>({
@@ -51,6 +53,13 @@ export default function SignUpPage() {
     const validationErrors = validateSignUpForm(formData)
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors)
+      
+      // Show toast for validation errors
+      toast({
+        title: "Please check your information",
+        description: "There are errors in the form that need to be fixed.",
+        variant: "destructive",
+      })
       return
     }
 
@@ -65,7 +74,7 @@ export default function SignUpPage() {
         termsAccepted: formData.agreeToTerms
       }
 
-      console.log("📤 Sending registration data:", submitData)
+    
 
       const response = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/auth/register`, {
         method: "POST",
@@ -76,7 +85,7 @@ export default function SignUpPage() {
       })
 
       const data = await response.json()
-      console.log("📥 Registration response:", data)
+    
 
       if (response.ok && data.success) {
         if (data.data && data.data.token) {
@@ -84,31 +93,38 @@ export default function SignUpPage() {
           localStorage.setItem('token', data.data.token)
           
           toast({
-            title: "Account created successfully!",
-            description: data.message || "Please check your email to verify your account.",
+            title: "🎉 Welcome to Quick Market!",
+            description: "Your account has been created successfully. Redirecting you...",
           })
 
-          // Redirect based on email verification status
-          setTimeout(() => {
-            if (!data.data.user.emailVerified) {
-              router.push("/auth/verify")
-            } else {
-              router.push("/dashboard")
-            }
-          }, 1500)
+          // Immediate redirect without delay
+          if (!data.data.user.emailVerified) {
+            router.push("/auth/verify")
+          } else {
+            router.push("/dashboard")
+          }
         }
       } else {
+        // More specific error messages based on common scenarios
+        let errorMessage = data.message || "Something went wrong. Please try again."
+        
+        if (data.message?.toLowerCase().includes("email") || data.message?.toLowerCase().includes("exist")) {
+          errorMessage = "This email is already registered. Try signing in or use a different email."
+        } else if (data.message?.toLowerCase().includes("password")) {
+          errorMessage = "Password doesn't meet requirements. Please choose a stronger password."
+        }
+
         toast({
-          title: "Sign up failed",
-          description: data.message || "Something went wrong. Please try again.",
+          title: "Unable to create account",
+          description: errorMessage,
           variant: "destructive",
         })
       }
     } catch (error) {
       console.error("Registration error:", error)
       toast({
-        title: "Sign up failed",
-        description: "Network error. Please check your connection and try again.",
+        title: "Connection issue",
+        description: "Unable to reach our servers. Please check your internet connection and try again.",
         variant: "destructive",
       })
     } finally {
@@ -121,18 +137,18 @@ export default function SignUpPage() {
       <div className="w-full max-w-md space-y-8">
         <div className="text-center">
           <h2 className="text-3xl font-bold tracking-tight text-foreground">
-            Create your account
+            Join Quick Market
           </h2>
           <p className="mt-2 text-sm text-muted-foreground">
-            Join Quick Market and start shopping smarter
+            Create your account and start shopping smarter today
           </p>
         </div>
 
         <Card>
           <CardHeader>
-            <CardTitle>Sign Up</CardTitle>
+            <CardTitle>Create Your Account</CardTitle>
             <CardDescription>
-              Enter your information to create an account
+              Fill in your details to get started. It only takes a minute!
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -152,6 +168,7 @@ export default function SignUpPage() {
                       errors.firstName ? "firstName-error" : undefined
                     }
                     placeholder="John"
+                    disabled={isLoading}
                   />
                   {errors.firstName && (
                     <p
@@ -176,6 +193,7 @@ export default function SignUpPage() {
                       errors.lastName ? "lastName-error" : undefined
                     }
                     placeholder="Doe"
+                    disabled={isLoading}
                   />
                   {errors.lastName && (
                     <p id="lastName-error" className="text-sm text-destructive">
@@ -186,7 +204,7 @@ export default function SignUpPage() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="email">Email</Label>
+                <Label htmlFor="email">Email Address</Label>
                 <Input
                   id="email"
                   type="email"
@@ -195,6 +213,7 @@ export default function SignUpPage() {
                   className={errors.email ? "border-destructive" : ""}
                   aria-describedby={errors.email ? "email-error" : undefined}
                   placeholder="john@example.com"
+                  disabled={isLoading}
                 />
                 {errors.email && (
                   <p id="email-error" className="text-sm text-destructive">
@@ -205,9 +224,8 @@ export default function SignUpPage() {
 
               <div className="space-y-2">
                 <Label htmlFor="password">Password</Label>
-                <Input
+                <PasswordInput
                   id="password"
-                  type="password"
                   value={formData.password}
                   onChange={(e) =>
                     handleInputChange("password", e.target.value)
@@ -216,7 +234,7 @@ export default function SignUpPage() {
                   aria-describedby={
                     errors.password ? "password-error" : undefined
                   }
-                  placeholder="••••••••"
+                  disabled={isLoading}
                 />
                 {errors.password && (
                   <p id="password-error" className="text-sm text-destructive">
@@ -227,9 +245,8 @@ export default function SignUpPage() {
 
               <div className="space-y-2">
                 <Label htmlFor="confirmPassword">Confirm Password</Label>
-                <Input
+                <PasswordInput
                   id="confirmPassword"
-                  type="password"
                   value={formData.confirmPassword}
                   onChange={(e) =>
                     handleInputChange("confirmPassword", e.target.value)
@@ -238,7 +255,7 @@ export default function SignUpPage() {
                   aria-describedby={
                     errors.confirmPassword ? "confirmPassword-error" : undefined
                   }
-                  placeholder="••••••••"
+                  disabled={isLoading}
                 />
                 {errors.confirmPassword && (
                   <p
@@ -259,6 +276,7 @@ export default function SignUpPage() {
                       handleInputChange("agreeToTerms", checked as boolean)
                     }
                     className={errors.agreeToTerms ? "border-destructive" : ""}
+                    disabled={isLoading}
                   />
                   <Label htmlFor="agreeToTerms" className="text-sm font-normal">
                     I agree to the{" "}
@@ -278,8 +296,19 @@ export default function SignUpPage() {
                 )}
               </div>
 
-              <Button type="submit" className="w-full" disabled={isLoading}>
-                {isLoading ? "Creating account..." : "Create account"}
+              <Button 
+                type="submit" 
+                className="w-full relative" 
+                disabled={isLoading}
+              >
+                {isLoading ? (
+                  <>
+                    <span className="animate-pulse">Signing Up</span>
+                    <span className="ml-2 animate-bounce">...</span>
+                  </>
+                ) : (
+                  "Sign Up Now"
+                )}
               </Button>
 
               {/* Divider */}
@@ -289,7 +318,7 @@ export default function SignUpPage() {
                 </div>
                 <div className="relative flex justify-center text-xs uppercase">
                   <span className="bg-background px-2 text-muted-foreground">
-                    Or sign up with
+                    Or continue with
                   </span>
                 </div>
               </div>
@@ -300,12 +329,12 @@ export default function SignUpPage() {
 
             <div className="mt-6 text-center">
               <p className="text-sm text-muted-foreground">
-                Already have an account?{" "}
+                Already part of Quick Market?{" "}
                 <Link
                   href="/auth/login"
                   className="text-primary hover:underline font-medium"
                 >
-                  Sign in
+                  Sign in to your account
                 </Link>
               </p>
             </div>

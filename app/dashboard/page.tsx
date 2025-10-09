@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useCallback, useRef, useMemo } from "react"
 import { useRouter } from "next/navigation"
-import { ProtectedRoute } from "@/components/protected-route"
 import { DashboardNavbar } from "@/components/dashboard-navbar"
 import { ProductCard } from "@/components/product-card"
 import { Button } from "@/components/ui/button"
@@ -228,6 +227,7 @@ function DashboardContent() {
     return nameMap[categoryType] || categoryType.charAt(0).toUpperCase() + categoryType.slice(1)
   }
 
+  // Only fetch cart count if user is logged in
   const fetchCartCount = useCallback(async () => {
     if (cartFetchInProgress.current || !isLoggedIn) {
       return
@@ -337,7 +337,7 @@ function DashboardContent() {
         }
       } catch (error: any) {
         if (error.name !== 'AbortError') {
-          console.error("Fetch error:", error)
+          
           setProducts([])
           toast({
             title: "Error",
@@ -386,6 +386,7 @@ function DashboardContent() {
       isMountedRef.current = true
       
       fetchCategories()
+      // Only fetch cart count if logged in
       if (isLoggedIn) {
         fetchCartCount()
       }
@@ -405,6 +406,7 @@ function DashboardContent() {
     }
   }, [currentPage, selectedCategory, searchQuery, fetchProducts])
 
+  // Only set up cart refresh listeners if logged in
   useEffect(() => {
     if (!isLoggedIn) return
 
@@ -441,7 +443,20 @@ function DashboardContent() {
     setTimeout(() => setCartBounce(false), 600)
   }, [])
 
+  // Modified handleAddToCart - redirect to login if not authenticated
   const handleAddToCart = async (productId: string, quantity: number, purchaseOptionId?: string, event?: React.MouseEvent) => {
+    // Check if user is logged in first
+    if (!isLoggedIn) {
+      toast({
+        title: "Login Required",
+        description: "Please log in to add items to your cart.",
+        variant: "default",
+      })
+      // Redirect to login with return URL
+      router.push(`/auth/login?redirect=/dashboard`)
+      return
+    }
+
     const authToken = localStorage.getItem("auth_token")
     
     if (!authToken) {
@@ -450,7 +465,7 @@ function DashboardContent() {
         description: "Please log in to add items to your cart.",
         variant: "destructive",
       })
-      router.push("/auth/login")
+      router.push(`/auth/login?redirect=/dashboard`)
       return
     }
 
@@ -524,7 +539,7 @@ function DashboardContent() {
           variant: "destructive",
         })
         localStorage.removeItem("auth_token")
-        router.push("/auth/login")
+        router.push(`/auth/login?redirect=/dashboard`)
       } else if (error?.message?.includes("out of stock") || error?.message?.includes("stock")) {
         toast({
           title: "Out of Stock",
@@ -828,7 +843,7 @@ function DashboardContent() {
         </div>
       </div>
 
-      {cartItemCount > 0 && (
+      {cartItemCount > 0 && isLoggedIn && (
         <div className="fixed bottom-4 left-4 right-4 md:hidden z-50 animate-slide-up">
           <Button 
             className="w-full h-12 text-base font-semibold shadow-lg transition-all hover:scale-105 active:scale-95" 
@@ -921,9 +936,5 @@ const formatPriceRange = (min: number, max: number) => {
 }
 
 export default function DashboardPage() {
-  return (
-    <ProtectedRoute>
-      <DashboardContent />
-    </ProtectedRoute>
-  )
+  return <DashboardContent />
 }

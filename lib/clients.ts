@@ -1,5 +1,5 @@
 // API Client Configuration
-const API_BASE_URL = "https://a60f84467a9c.ngrok-free.app/api"
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:5000/api"
 
 export interface ApiResponse<T = any> {
   success: boolean

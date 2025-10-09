@@ -31,8 +31,8 @@ export default function PaymentSuccessPage() {
                      localStorage.getItem('auth_token') || 
                      localStorage.getItem('accessToken')
         
-        console.log('🔐 Token exists:', !!token)
-        console.log('📝 Reference:', reference)
+    
+  
         
         if (!token) {
           setError('Authentication required. Please login again.')
@@ -51,7 +51,7 @@ export default function PaymentSuccessPage() {
           body: JSON.stringify({ reference })
         })
         
-        console.log('📡 Response status:', response.status)
+      
 
         const data = await response.json()
 

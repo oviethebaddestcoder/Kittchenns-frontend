@@ -24,7 +24,7 @@ import {
   ShoppingCart,
 } from "lucide-react"
 
-// Your existing interfaces match the payload perfectly
+
 interface OrderItem {
   id: string
   product_id: string
@@ -103,11 +103,11 @@ export default function OrdersPage() {
   const fetchOrders = async () => {
     try {
       setLoading(true)
-      console.log("📦 [Orders Page] Fetching orders from backend...")
+    
 
       const token = localStorage.getItem("auth_token")
       if (!token) {
-        console.error("❌ [Orders Page] No auth token found")
+        
         toast({
           title: "Authentication Required",
           description: "Please login to view your orders",
@@ -118,40 +118,69 @@ export default function OrdersPage() {
       }
 
       const url = `${process.env.NEXT_PUBLIC_API_BASE_URL}/orders/my-orders`
-      console.log("🌐 [Orders Page] Fetching from:", url)
+    
 
       const response = await fetch(url, {
         method: "GET",
         headers: {
           Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
+          "Accept": "application/json",
+          "ngrok-skip-browser-warning": "true", 
         },
       })
 
-      console.log("📡 [Orders Page] Response status:", response.status)
+    
 
-      if (!response.ok) {
-        const errorText = await response.text()
-        console.error("❌ [Orders Page] Error response:", errorText)
-        throw new Error(`Failed to fetch orders: ${response.status}`)
+      // Check if response is HTML (ngrok error)
+      const responseText = await response.text()
+      
+      if (responseText.trim().startsWith('<!DOCTYPE html>') || responseText.includes('ngrok')) {
+      
+        throw new Error("API request blocked by security. Please check your backend URL.")
       }
 
-      const data = await response.json()
-      console.log("✅ [Orders Page] Orders data received:", data)
+      // Parse the JSON response
+      let data;
+      try {
+        data = JSON.parse(responseText)
+      } catch (parseError) {
+        
+        throw new Error("Invalid response from server")
+      }
+
+      
 
       if (data.success) {
         const ordersData = data.data || []
         setOrders(ordersData)
         setFilteredOrders(ordersData)
-        console.log(`✅ [Orders Page] Loaded ${ordersData.length} orders`)
+        
+        
+        if (ordersData.length === 0) {
+          toast({
+            title: "No orders found",
+            description: "You haven't placed any orders yet.",
+          })
+        }
       } else {
         throw new Error(data.message || "Failed to fetch orders")
       }
     } catch (error: any) {
-      console.error("❌ [Orders Page] Error fetching orders:", error)
+      
+      
+      // More specific error messages
+      let errorMessage = error.message || "Failed to load orders. Please try again."
+      
+      if (error.message.includes("ngrok") || error.message.includes("security")) {
+        errorMessage = "Unable to connect to the server. Please check your internet connection and try again."
+      } else if (error.message.includes("JSON") || error.message.includes("parse")) {
+        errorMessage = "Server returned an invalid response. Please try again later."
+      }
+
       toast({
-        title: "Error",
-        description: error.message || "Failed to load orders. Please try again.",
+        title: "Error Loading Orders",
+        description: errorMessage,
         variant: "destructive",
       })
     } finally {
@@ -224,9 +253,12 @@ export default function OrdersPage() {
         return
       }
 
-      // Check if order window is open
+      // Check if order window is open with ngrok header
       const windowResponse = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/orders/window/status`, {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { 
+          Authorization: `Bearer ${token}`,
+          "ngrok-skip-browser-warning": "true"
+        },
       })
       
       if (windowResponse.ok) {
@@ -241,7 +273,7 @@ export default function OrdersPage() {
         }
       }
 
-      // Add items to cart
+      // Add items to cart with ngrok header
       let addedItems = 0
       for (const item of order.order_items) {
         const cartResponse = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/orders/cart/add`, {
@@ -249,6 +281,7 @@ export default function OrdersPage() {
           headers: {
             Authorization: `Bearer ${token}`,
             "Content-Type": "application/json",
+            "ngrok-skip-browser-warning": "true"
           },
           body: JSON.stringify({
             product_id: item.product_id,
@@ -292,21 +325,35 @@ export default function OrdersPage() {
           <p className="text-muted-foreground">Track and manage your Quick Market orders</p>
         </div>
 
-        <div className="mb-8 space-y-4">
-          <div className="flex space-x-2 overflow-x-auto pb-2">
-            {filterTabs.map((tab) => (
-              <Button
-                key={tab.key}
-                variant={selectedStatus === tab.key ? "default" : "outline"}
-                onClick={() => setSelectedStatus(tab.key)}
-                className="whitespace-nowrap"
-                size="sm"
-              >
-                {tab.label}
-              </Button>
-            ))}
+        {/* Refresh Button */}
+        <div className="flex justify-between items-center mb-6">
+          <div className="flex-1">
+            <div className="flex space-x-2 overflow-x-auto pb-2">
+              {filterTabs.map((tab) => (
+                <Button
+                  key={tab.key}
+                  variant={selectedStatus === tab.key ? "default" : "outline"}
+                  onClick={() => setSelectedStatus(tab.key)}
+                  className="whitespace-nowrap"
+                  size="sm"
+                >
+                  {tab.label}
+                </Button>
+              ))}
+            </div>
           </div>
+          <Button 
+            variant="outline" 
+            onClick={fetchOrders}
+            disabled={loading}
+            className="ml-4"
+          >
+            <RefreshCw className={`h-4 w-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
+            Refresh
+          </Button>
+        </div>
 
+        <div className="mb-8">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input

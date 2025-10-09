@@ -21,7 +21,7 @@ export function Navbar() {
   const navItems = [
     { href: "/", label: "Home", icon: Home },
     { href: "/#pricing", label: "Pricing", icon: Package },
-    { href: "/auth/login", label: "Shop Now", icon: ShoppingCart },
+    { href: "/dashboard", label: "Shop Now", icon: ShoppingCart },
     { href: "/contact", label: "Contact", icon: Phone },
   ];
 

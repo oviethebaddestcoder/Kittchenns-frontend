@@ -13,6 +13,8 @@ import { useToast } from "@/hooks/use-toast"
 import { auth } from "@/lib/auth"
 import { useRouter } from "next/navigation"
 import { GoogleSignInButton } from "@/app/auth/google"
+import { PasswordInput } from "@/components/password-toggle"
+
 
 interface SignInFormData {
   email: string
@@ -85,12 +87,12 @@ export default function SignInPage() {
       const responseData = await response.json()
 
       if (response.ok && responseData.success) {
-        console.log("[v0] Login response:", responseData)
+      
 
         // Store the token from the response
         if (responseData.data?.token) {
           auth.setToken(responseData.data.token)
-          console.log("[v0] Token stored successfully")
+          
         } else {
           console.error("[v0] No token in response:", responseData)
         }
@@ -132,7 +134,7 @@ export default function SignInPage() {
         }
       }
     } catch (error) {
-      console.error("[v0] Sign-in error:", error)
+    
       addToast({
         type: "error",
         title: "Sign in failed",
@@ -177,13 +179,13 @@ export default function SignInPage() {
 
               <div className="space-y-2">
                 <Label htmlFor="password">Password</Label>
-                <Input
+                <PasswordInput
                   id="password"
-                  type="password"
                   value={formData.password}
                   onChange={(e) => handleInputChange("password", e.target.value)}
                   className={errors.password ? "border-destructive" : ""}
                   aria-describedby={errors.password ? "password-error" : undefined}
+                  disabled={isLoading}
                 />
                 {errors.password && (
                   <p id="password-error" className="text-sm text-destructive">

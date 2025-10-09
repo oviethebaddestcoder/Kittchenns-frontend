@@ -106,7 +106,7 @@ export default function ResetPasswordPage() {
     try {
       console.log('🔄 Sending reset password request...')
 
-      const response = await fetch("https://a60f84467a9c.ngrok-free.app/api/auth/reset-password", {
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/auth/reset-password`, {
         method: "POST",
         headers: { 
           "Content-Type": "application/json",
@@ -136,7 +136,7 @@ export default function ResetPasswordPage() {
         throw new Error(responseData.message || "Failed to reset password")
       }
     } catch (error) {
-      console.error("Reset password error:", error)
+    
       addToast({
         type: "error",
         title: "Password reset failed",

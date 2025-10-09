@@ -188,7 +188,7 @@ export default function SubscriptionPage() {
         throw new Error(response.error || "Failed to initialize payment")
       }
     } catch (error: any) {
-      console.error("Payment initialization error:", error)
+      
       addToast({
         title: "Payment Error",
         description: error?.message || "Failed to initialize payment. Please try again.",

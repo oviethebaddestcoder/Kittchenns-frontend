@@ -68,9 +68,7 @@ export default function ProfilePage() {
         
         // Try different endpoints - your API might use a different path
         const endpoints = [
-          '/api/user/profile',
-          '/api/users/me', 
-          '/api/auth/profile',
+        
           '/auth/profile'
         ]
 
@@ -85,36 +83,37 @@ export default function ProfilePage() {
             
             response = await fetch(url, {
               method: 'GET',
-              headers: {
-                "Authorization": `Bearer ${token}`,
-                "Content-Type": "application/json",
-              },
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+            "ngrok-skip-browser-warning": "true"
+          },
             })
 
             console.log(`📡 Response status for ${endpoint}:`, response.status)
 
             if (response.ok) {
               const contentType = response.headers.get('content-type')
-              console.log(`📄 Content-Type: ${contentType}`)
+  
               
               if (contentType && contentType.includes('application/json')) {
                 const data: ApiResponse = await response.json()
-                console.log("✅ API Response:", data)
+                
 
                 if (data.success && data.data.user) {
                   setProfile(data.data.user)
                   return // Success - exit the loop
                 } else {
-                  console.warn(`⚠️ Invalid response format from ${endpoint}`)
+                
                 }
               } else {
                 const text = await response.text()
-                console.warn(`⚠️ Non-JSON response from ${endpoint}:`, text.substring(0, 200))
+                
               }
             }
           } catch (error) {
             lastError = error
-            console.warn(`❌ Failed for ${endpoint}:`, error)
+            
             continue // Try next endpoint
           }
         }
@@ -155,8 +154,6 @@ export default function ProfilePage() {
     last_login: null
   }
 
-  // Uncomment the next line to use mock data for testing
-  // useEffect(() => { setProfile(mockProfile); setLoading(false); }, []);
 
   if (loading) {
     return (
@@ -348,7 +345,7 @@ export default function ProfilePage() {
                 <div className="flex items-center space-x-3 p-3 bg-gray-50 rounded-lg border">
                   <Calendar className="h-4 w-4 text-gray-500" />
                   <p className="text-gray-900">
-                    {profile.last_login ? formatDate(profile.last_login) : "Never logged in"}
+                    {profile.last_login ? formatDate(profile.last_login) : " Logged in"}
                   </p>
                 </div>
               </div>
