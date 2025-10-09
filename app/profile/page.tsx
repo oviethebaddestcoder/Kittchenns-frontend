@@ -364,9 +364,7 @@ export default function ProfilePage() {
 
         {/* Quick Actions */}
         <Card className="mt-6 bg-white/80 backdrop-blur-sm border-0 shadow-lg">
-          <CardHeader>
-            <CardTitle className="text-gray-900">Quick Actions</CardTitle>
-          </CardHeader>
+         
         </Card>
       </div>
     </div>
