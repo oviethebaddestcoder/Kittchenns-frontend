@@ -16,4 +16,4 @@ npm run build
 echo "♻️ Restarting app..."
 pm2 restart kittchens-frontend
 
-echo "✅ Deployment complete!"
+echo "✅ Deployment completed!"
