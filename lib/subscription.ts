@@ -1,4 +1,4 @@
-// lib/subscription.ts
+
 
 import { auth } from "./auth"
 
