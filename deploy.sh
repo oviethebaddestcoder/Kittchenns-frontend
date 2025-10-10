@@ -8,7 +8,7 @@ git fetch origin main
 git reset --hard origin/main
 
 echo "📦 Installing dependencies..."
-npm install --production
+npm install
 
 echo "🏗️ Rebuilding app..."
 npm run build
