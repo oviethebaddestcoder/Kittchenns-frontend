@@ -48,7 +48,7 @@ export default function SelectLocationPage() {
       const data: ApiResponse = await response.json()
 
       if (!response.ok || !data.success) {
-        throw new Error(data.error || data.message || "Failed to fetch locations")
+        throw new Error(data.error || data.message || "Delivery Locations coming soon")
       }
 
       // Filter only active locations
