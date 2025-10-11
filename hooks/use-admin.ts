@@ -32,7 +32,6 @@ interface AdminCache {
 }
 
 const CACHE_DURATION = 10 * 60 * 1000; // 10 minutes
-const RETRY_INTERVAL = 60 * 1000; // 1 minute
 
 let globalAdminCache: AdminCache | null = null;
 
@@ -42,7 +41,6 @@ export const useAdminData = (): AdminDataHook => {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [isLoggedIn, setIsLoggedIn] = useState(false);
-    const retryTimeoutRef = useRef<NodeJS.Timeout | null>(null);
     const { addToast } = useToast();
     const isMountedRef = useRef(true);
 
@@ -59,67 +57,131 @@ export const useAdminData = (): AdminDataHook => {
         return null;
     }, []);
 
-    // Helper function to verify token with backend
-    const verifyTokenWithBackend = useCallback(async (authToken: string): Promise<Admin | null> => {
+    // Helper function to get user data from storage
+    const getStoredUserData = useCallback((): Admin | null => {
         try {
-            const response = await fetch(
-                `${process.env.NEXT_PUBLIC_API_BASE_URL}/auth/me`,
-                {
-                    method: 'GET',
-                    headers: {
-                        'Authorization': `Bearer ${authToken}`,
-                        'Content-Type': 'application/json',
-                    },
-                }
-            );
-
-            if (response.ok) {
-                const data = await response.json();
-                
-                if (data.success && data.data) {
-                    // Check if user is admin
-                    if (data.data.role === 'admin') {
-                        return data.data;
-                    } else {
-                        console.log('User is not an admin');
-                        return null;
-                    }
+            // Check localStorage first
+            const localUserData = localStorage.getItem('user_data');
+            if (localUserData) {
+                const user = JSON.parse(localUserData);
+                if (user && user.role === 'admin') {
+                    return user;
                 }
             }
-            
+
+            // Check useCrypto storage
+            const cryptoData = useCrypto.retrieveUserData();
+            if (cryptoData && typeof cryptoData === "object" && cryptoData.user) {
+                const user = cryptoData.user;
+                if (user.role === 'admin') {
+                    return user;
+                }
+            }
+
             return null;
         } catch (error) {
-            console.error('Token verification error:', error);
+            console.error('Error getting stored user data:', error);
             return null;
         }
     }, []);
 
-    // Check if user is admin (improved version)
+    // Simple JWT token decoding (client-side only)
+    const decodeJWT = useCallback((token: string): any => {
+        try {
+            const tokenParts = token.split('.');
+            if (tokenParts.length === 3) {
+                const payload = JSON.parse(atob(tokenParts[1]));
+                return payload;
+            }
+            return null;
+        } catch (error) {
+            console.error('Error decoding JWT:', error);
+            return null;
+        }
+    }, []);
+
+    // Check if token is expired
+    const isTokenExpired = useCallback((token: string): boolean => {
+        try {
+            const payload = decodeJWT(token);
+            if (payload && payload.exp) {
+                const currentTime = Date.now() / 1000; // Convert to seconds
+                return payload.exp < currentTime;
+            }
+            return false; // If no expiration, assume valid
+        } catch (error) {
+            console.error('Error checking token expiration:', error);
+            return true; // If error, assume expired
+        }
+    }, [decodeJWT]);
+
+    // Check if user is admin (client-side only)
     const checkAdminLogin = useCallback(async (): Promise<{ isAdmin: boolean; admin: Admin | null; token: string | null }> => {
         try {
             // First, try to get token from any storage
             const storedToken = getStoredToken();
             
             if (storedToken) {
-                // Verify token with backend
-                const adminData = await verifyTokenWithBackend(storedToken);
+                console.log('🔑 Found stored token');
+
+                // Check if token is expired
+                if (isTokenExpired(storedToken)) {
+                    console.log('❌ Token expired');
+                    localStorage.removeItem('auth_token');
+                    localStorage.removeItem('user_data');
+                    useCrypto.clearStoredData();
+                    return { isAdmin: false, admin: null, token: null };
+                }
+
+                // Get user data from storage
+                const userData = getStoredUserData();
                 
-                if (adminData) {
+                if (userData) {
+                    console.log('✅ Found admin user data in storage');
                     return {
                         isAdmin: true,
-                        admin: adminData,
+                        admin: userData,
+                        token: storedToken
+                    };
+                }
+
+                // If no user data in storage, try to decode from token
+                const tokenPayload = decodeJWT(storedToken);
+                if (tokenPayload && (tokenPayload.role === 'admin' || tokenPayload.isAdmin)) {
+                    console.log('✅ Admin role found in token');
+                    
+                    // Create admin object from token payload
+                    const adminFromToken: Admin = {
+                        id: tokenPayload.userId || tokenPayload.id || 'unknown',
+                        email: tokenPayload.email || 'unknown@kittchens.com',
+                        firstName: tokenPayload.firstName || tokenPayload.first_name || 'Admin',
+                        lastName: tokenPayload.lastName || tokenPayload.last_name || 'User',
+                        phone: tokenPayload.phone || '',
+                        role: 'admin',
+                        emailVerified: tokenPayload.emailVerified || tokenPayload.email_verified || true,
+                        createdAt: tokenPayload.createdAt || new Date().toISOString()
+                    };
+
+                    // Store the decoded user data for future use
+                    localStorage.setItem('user_data', JSON.stringify(adminFromToken));
+
+                    return {
+                        isAdmin: true,
+                        admin: adminFromToken,
                         token: storedToken
                     };
                 }
             }
 
             // Fallback: Check useCrypto stored data
+            console.log('🔄 Checking crypto storage...');
             const hasData = useCrypto.hasStoredData();
             if (hasData) {
                 const cryptoData = await useCrypto.retrieveUserData();
                 if (cryptoData && typeof cryptoData === "object") {
                     const { user, token: cryptoToken } = cryptoData;
-                    if (user && user.role === 'admin') {
+                    if (user && (user.role === 'admin' || user.is_admin)) {
+                        console.log('✅ Found admin data in crypto storage');
                         return {
                             isAdmin: true,
                             admin: user,
@@ -129,51 +191,46 @@ export const useAdminData = (): AdminDataHook => {
                 }
             }
 
+            console.log('❌ No valid admin session found');
             return { isAdmin: false, admin: null, token: null };
         } catch (error) {
-            console.error('Error checking admin login:', error);
+            console.error('💥 Error checking admin login:', error);
             return { isAdmin: false, admin: null, token: null };
         }
-    }, [getStoredToken, verifyTokenWithBackend]);
-
-    const cleanupRetry = useCallback(() => {
-        if (retryTimeoutRef.current) {
-            clearTimeout(retryTimeoutRef.current);
-            retryTimeoutRef.current = null;
-        }
-    }, []);
+    }, [getStoredToken, getStoredUserData, decodeJWT, isTokenExpired]);
 
     const clearCache = useCallback(() => {
         globalAdminCache = null;
+        console.log('🧹 Admin cache cleared');
     }, []);
 
     const logout = useCallback(() => {
+        console.log('🚪 Logging out admin...');
         // Clear all storage methods
         localStorage.removeItem('auth_token');
+        localStorage.removeItem('user_data');
         useCrypto.clearStoredData();
         clearCache();
-        cleanupRetry();
         setAdmin(null);
         setToken(null);
         setIsLoggedIn(false);
         setError(null);
         setLoading(false);
-    }, [clearCache, cleanupRetry]);
+        console.log('✅ Admin logged out successfully');
+    }, [clearCache]);
 
-    const scheduleRetry = useCallback((retryFunction: () => void) => {
-        cleanupRetry();
-        retryTimeoutRef.current = setTimeout(retryFunction, RETRY_INTERVAL);
-    }, [cleanupRetry]);
-
-    const fetchAdminData = useCallback(async (isRetry = false): Promise<void> => {
+    const fetchAdminData = useCallback(async (): Promise<void> => {
         if (!isMountedRef.current) return;
 
-        // Check cache first (if not a retry)
-        if (!isRetry && globalAdminCache) {
+        console.log('🔄 Fetching admin data...');
+
+        // Check cache first
+        if (globalAdminCache) {
             const now = Date.now();
             const cacheAge = now - globalAdminCache.timestamp;
 
             if (cacheAge < CACHE_DURATION) {
+                console.log('📦 Using cached admin data');
                 if (!isMountedRef.current) return;
                 setAdmin(globalAdminCache.admin);
                 setToken(globalAdminCache.token);
@@ -182,14 +239,13 @@ export const useAdminData = (): AdminDataHook => {
                 setError(null);
                 return;
             } else {
+                console.log('📦 Cache expired, clearing...');
                 clearCache();
             }
         }
 
         setLoading(true);
-        if (!isRetry) {
-            setError(null);
-        }
+        setError(null);
 
         try {
             const { isAdmin, admin: adminData, token: authToken } = await checkAdminLogin();
@@ -197,11 +253,11 @@ export const useAdminData = (): AdminDataHook => {
             if (!isMountedRef.current) return;
 
             if (isAdmin && adminData && authToken) {
+                console.log('✅ Admin authentication successful');
                 setAdmin(adminData);
                 setToken(authToken);
                 setIsLoggedIn(true);
                 setError(null);
-                cleanupRetry();
 
                 // Update cache
                 globalAdminCache = {
@@ -210,17 +266,17 @@ export const useAdminData = (): AdminDataHook => {
                     timestamp: Date.now()
                 };
 
-                console.log('Admin authenticated successfully');
+                console.log('💾 Admin data cached');
             } else {
                 // Not an admin or no valid auth
+                console.log('❌ No valid admin session');
                 setAdmin(null);
                 setToken(null);
                 setIsLoggedIn(false);
                 setError(null);
-                cleanupRetry();
             }
         } catch (error) {
-            console.error('Error fetching admin data:', error);
+            console.error('💥 Error fetching admin data:', error);
 
             if (!isMountedRef.current) return;
 
@@ -228,24 +284,20 @@ export const useAdminData = (): AdminDataHook => {
             setError(errorMessage);
 
             if (errorMessage.includes('not an admin') || errorMessage.includes('Invalid admin data')) {
+                console.log('🚫 User is not admin, logging out...');
                 logout();
-            } else {
-                scheduleRetry(() => {
-                    if (isMountedRef.current) {
-                        console.log('Retrying admin data fetch...');
-                        fetchAdminData(true);
-                    }
-                });
             }
         } finally {
             if (isMountedRef.current) {
                 setLoading(false);
+                console.log('✅ Admin data fetch completed');
             }
         }
-    }, [checkAdminLogin, logout, clearCache, cleanupRetry, scheduleRetry]);
+    }, [checkAdminLogin, logout, clearCache]);
 
     const refreshAuth = useCallback(async (): Promise<void> => {
         try {
+            console.log('🔄 Refreshing auth...');
             clearCache(); // Clear cache to force fresh fetch
             
             const { isAdmin, admin: adminData, token: authToken } = await checkAdminLogin();
@@ -265,32 +317,34 @@ export const useAdminData = (): AdminDataHook => {
                     timestamp: Date.now()
                 };
 
-                console.log('Auth refreshed successfully');
+                console.log('✅ Auth refreshed successfully');
             } else {
+                console.log('❌ Auth refresh failed - not admin');
                 setAdmin(null);
                 setToken(null);
                 setIsLoggedIn(false);
             }
         } catch (error) {
-            console.error('Error refreshing auth:', error);
+            console.error('💥 Error refreshing auth:', error);
         }
     }, [checkAdminLogin, clearCache]);
 
     const refetch = useCallback(async (): Promise<void> => {
-        cleanupRetry();
+        console.log('🔄 Manual refetch triggered');
         clearCache();
         await fetchAdminData();
-    }, [fetchAdminData, clearCache, cleanupRetry]);
+    }, [fetchAdminData, clearCache]);
 
     useEffect(() => {
         isMountedRef.current = true;
+        console.log('🏁 useAdminData mounted');
         fetchAdminData();
 
         return () => {
+            console.log('🏁 useAdminData unmounted');
             isMountedRef.current = false;
-            cleanupRetry();
         };
-    }, [fetchAdminData, cleanupRetry]);
+    }, [fetchAdminData]);
 
     return {
         admin,
@@ -305,10 +359,15 @@ export const useAdminData = (): AdminDataHook => {
 };
 
 export const adminCache = {
-    clear: () => { globalAdminCache = null; },
+    clear: () => { 
+        globalAdminCache = null;
+        console.log('🧹 Admin cache cleared manually');
+    },
     get: () => globalAdminCache,
     isValid: () => {
         if (!globalAdminCache) return false;
-        return (Date.now() - globalAdminCache.timestamp) < CACHE_DURATION;
+        const isValid = (Date.now() - globalAdminCache.timestamp) < CACHE_DURATION;
+        console.log(`📦 Cache validity: ${isValid}`);
+        return isValid;
     }
 };

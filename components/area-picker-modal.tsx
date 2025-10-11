@@ -4,7 +4,7 @@
 import { useState, useEffect } from "react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
-import { MapPin, Loader2, X } from "lucide-react"
+import { MapPin, Loader2, X, ChevronLeft } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 
 interface Location {
@@ -15,6 +15,9 @@ interface Location {
   is_active: boolean
   clickable: boolean
   coming_soon: boolean
+  has_sub_locations?: boolean
+  type?: 'city' | 'sublocation'
+  parent_city?: string
 }
 
 interface LocationModalProps {
@@ -23,11 +26,15 @@ interface LocationModalProps {
   onLocationSelect: (location: string) => void
 }
 
+type ViewState = 'cities' | 'lagos-locations'
+
 export function LocationModal({ isOpen, onClose, onLocationSelect }: LocationModalProps) {
-  const [locations, setLocations] = useState<Location[]>([])
+  const [cities, setCities] = useState<Location[]>([])
+  const [lagosLocations, setLagosLocations] = useState<Location[]>([])
   const [selectedLocation, setSelectedLocation] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [currentView, setCurrentView] = useState<ViewState>('cities')
   const { addToast } = useToast()
 
   const getAuthToken = () => {
@@ -36,45 +43,109 @@ export function LocationModal({ isOpen, onClose, onLocationSelect }: LocationMod
            null
   }
 
-  const fetchLocations = async () => {
+  const fetchDeliveryLocations = async () => {
     try {
       setIsLoading(true)
+      setCurrentView('cities')
       
-      // Try without authentication first
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/orders/delivery-locations`, {
-        headers: {
-          'Content-Type': 'application/json'
-        },
+      const token = getAuthToken()
+      const headers: HeadersInit = {
+        'Content-Type': 'application/json'
+      }
+
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`
+      }
+
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/users/delivery-locations`, {
+        headers,
         credentials: 'include'
       })
 
       if (!response.ok) {
-        // If unauthorized, this might be a public endpoint, use fallback locations
-        console.log('Location API returned error, using fallback locations')
-        useFallbackLocations()
-        return
+        throw new Error('Failed to fetch locations')
       }
 
       const data = await response.json()
 
       if (data.success && data.data) {
-        setLocations(data.data)
+        setCities(data.data.main_cities || [])
+        setLagosLocations(data.data.lagos_locations || [])
       } else {
-        // If API returns unsuccessful, use fallback
         useFallbackLocations()
       }
     } catch (error) {
-      console.error('Error fetching locations:', error)
-      // Use fallback locations on any error
+      console.error('Error fetching delivery locations:', error)
       useFallbackLocations()
     } finally {
       setIsLoading(false)
     }
   }
 
+  const fetchLagosLocations = async () => {
+    try {
+      setIsLoading(true)
+      
+      const token = getAuthToken()
+      const headers: HeadersInit = {
+        'Content-Type': 'application/json'
+      }
+
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`
+      }
+
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/users/lagos-locations`, {
+        headers,
+        credentials: 'include'
+      })
+
+      if (!response.ok) {
+        throw new Error('Failed to fetch Lagos locations')
+      }
+
+      const data = await response.json()
+
+      if (data.success && data.data) {
+        setLagosLocations(data.data)
+      } else {
+        useFallbackLagosLocations()
+      }
+    } catch (error) {
+      console.error('Error fetching Lagos locations:', error)
+      useFallbackLagosLocations()
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
   const useFallbackLocations = () => {
-    // Fallback to default locations
-    const fallbackLocations: Location[] = [
+    const fallbackCities: Location[] = [
+      {
+        id: 'lagos',
+        name: 'Lagos',
+        slug: 'lagos',
+        description: 'Fresh groceries delivered across Lagos',
+        is_active: true,
+        clickable: true,
+        coming_soon: false,
+        has_sub_locations: true,
+        type: 'city'
+      },
+      {
+        id: 'abuja',
+        name: 'Abuja',
+        slug: 'abuja',
+        description: 'Coming soon to Abuja',
+        is_active: false,
+        clickable: false,
+        coming_soon: true,
+        has_sub_locations: false,
+        type: 'city'
+      }
+    ]
+    
+    const fallbackLagosLocations: Location[] = [
       {
         id: 'yaba',
         name: 'Yaba',
@@ -82,7 +153,10 @@ export function LocationModal({ isOpen, onClose, onLocationSelect }: LocationMod
         description: 'Fresh groceries delivered to Yaba',
         is_active: true,
         clickable: true,
-        coming_soon: false
+        coming_soon: false,
+        has_sub_locations: false,
+        type: 'sublocation',
+        parent_city: 'lagos'
       },
       {
         id: 'ikeja',
@@ -91,7 +165,10 @@ export function LocationModal({ isOpen, onClose, onLocationSelect }: LocationMod
         description: 'Fresh groceries delivered to Ikeja',
         is_active: true,
         clickable: true,
-        coming_soon: false
+        coming_soon: false,
+        has_sub_locations: false,
+        type: 'sublocation',
+        parent_city: 'lagos'
       },
       {
         id: 'surulere',
@@ -100,7 +177,10 @@ export function LocationModal({ isOpen, onClose, onLocationSelect }: LocationMod
         description: 'Fresh groceries delivered to Surulere',
         is_active: true,
         clickable: true,
-        coming_soon: false
+        coming_soon: false,
+        has_sub_locations: false,
+        type: 'sublocation',
+        parent_city: 'lagos'
       },
       {
         id: 'lekki-phase-one',
@@ -109,7 +189,10 @@ export function LocationModal({ isOpen, onClose, onLocationSelect }: LocationMod
         description: 'Fresh groceries delivered to Lekki Phase One',
         is_active: true,
         clickable: true,
-        coming_soon: false
+        coming_soon: false,
+        has_sub_locations: false,
+        type: 'sublocation',
+        parent_city: 'lagos'
       },
       {
         id: 'lekki-phase-two',
@@ -118,19 +201,81 @@ export function LocationModal({ isOpen, onClose, onLocationSelect }: LocationMod
         description: 'Fresh groceries delivered to Lekki Phase Two',
         is_active: true,
         clickable: true,
-        coming_soon: false
-      },
-      {
-        id: 'abuja-coming-soon',
-        name: 'Abuja',
-        slug: 'abuja-coming-soon',
-        description: 'Coming soon to Abuja',
-        is_active: false,
-        clickable: false,
-        coming_soon: true
+        coming_soon: false,
+        has_sub_locations: false,
+        type: 'sublocation',
+        parent_city: 'lagos'
       }
     ]
-    setLocations(fallbackLocations)
+    
+    setCities(fallbackCities)
+    setLagosLocations(fallbackLagosLocations)
+  }
+
+  const useFallbackLagosLocations = () => {
+    const fallbackLagosLocations: Location[] = [
+      {
+        id: 'yaba',
+        name: 'Yaba',
+        slug: 'yaba',
+        description: 'Fresh groceries delivered to Yaba',
+        is_active: true,
+        clickable: true,
+        coming_soon: false,
+        has_sub_locations: false,
+        type: 'sublocation',
+        parent_city: 'lagos'
+      },
+      {
+        id: 'ikeja',
+        name: 'Ikeja',
+        slug: 'ikeja', 
+        description: 'Fresh groceries delivered to Ikeja',
+        is_active: true,
+        clickable: true,
+        coming_soon: false,
+        has_sub_locations: false,
+        type: 'sublocation',
+        parent_city: 'lagos'
+      },
+      {
+        id: 'surulere',
+        name: 'Surulere',
+        slug: 'surulere',
+        description: 'Fresh groceries delivered to Surulere',
+        is_active: true,
+        clickable: true,
+        coming_soon: false,
+        has_sub_locations: false,
+        type: 'sublocation',
+        parent_city: 'lagos'
+      },
+      {
+        id: 'lekki-phase-one',
+        name: 'Lekki Phase One',
+        slug: 'lekki-phase-one',
+        description: 'Fresh groceries delivered to Lekki Phase One',
+        is_active: true,
+        clickable: true,
+        coming_soon: false,
+        has_sub_locations: false,
+        type: 'sublocation',
+        parent_city: 'lagos'
+      },
+      {
+        id: 'lekki-phase-two',
+        name: 'Lekki Phase Two',
+        slug: 'lekki-phase-two',
+        description: 'Fresh groceries delivered to Lekki Phase Two',
+        is_active: true,
+        clickable: true,
+        coming_soon: false,
+        has_sub_locations: false,
+        type: 'sublocation',
+        parent_city: 'lagos'
+      }
+    ]
+    setLagosLocations(fallbackLagosLocations)
   }
 
   const handleSubmit = async () => {
@@ -161,14 +306,18 @@ export function LocationModal({ isOpen, onClose, onLocationSelect }: LocationMod
       const data = await response.json()
 
       if (data.success) {
+        const selectedLocationName = currentView === 'cities' 
+          ? cities.find(loc => loc.slug === selectedLocation)?.name
+          : lagosLocations.find(loc => loc.slug === selectedLocation)?.name
+        
         onLocationSelect(selectedLocation)
         onClose()
         addToast({
           title: "Location Set!",
-          description: `You've selected ${locations.find(loc => loc.slug === selectedLocation)?.name}`,
+          description: `You've selected ${selectedLocationName}`,
         })
       } else {
-        throw new Error(data.error || "Failed to save location")
+        throw new Error(data.message || "Failed to save location")
       }
     } catch (error) {
       addToast({
@@ -200,14 +349,50 @@ export function LocationModal({ isOpen, onClose, onLocationSelect }: LocationMod
     }
   }
 
+  const handleCitySelect = (city: Location) => {
+    if (!city.clickable) return
+
+    if (city.slug === 'lagos' && city.has_sub_locations) {
+      // Show Lagos sub-locations
+      setCurrentView('lagos-locations')
+      setSelectedLocation(null)
+    } else {
+      // For other cities (when available) or direct selection
+      setSelectedLocation(city.slug)
+    }
+  }
+
+  const handleLagosLocationSelect = (location: Location) => {
+    if (location.clickable) {
+      setSelectedLocation(location.slug)
+    }
+  }
+
+  const handleBackToCities = () => {
+    setCurrentView('cities')
+    setSelectedLocation(null)
+  }
+
   useEffect(() => {
     if (isOpen) {
-      fetchLocations()
+      fetchDeliveryLocations()
+      setSelectedLocation(null)
+      setCurrentView('cities')
     }
   }, [isOpen])
 
-  const handleLocationSelect = (locationSlug: string) => {
-    setSelectedLocation(locationSlug)
+  const getCurrentLocations = () => {
+    return currentView === 'cities' ? cities : lagosLocations
+  }
+
+  const getTitle = () => {
+    return currentView === 'cities' ? 'Select Your City' : 'Select Lagos Area'
+  }
+
+  const getDescription = () => {
+    return currentView === 'cities' 
+      ? 'Choose your city to see available delivery areas'
+      : 'Choose your specific area in Lagos for delivery'
   }
 
   return (
@@ -215,16 +400,23 @@ export function LocationModal({ isOpen, onClose, onLocationSelect }: LocationMod
       <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <div className="flex items-center justify-between">
-            <DialogTitle className="flex items-center gap-2">
-              <MapPin className="h-5 w-5 text-primary" />
-              Select Your Location
-            </DialogTitle>
+            <div className="flex items-center gap-2">
+              {currentView === 'lagos-locations' && (
+                <Button variant="ghost" size="sm" onClick={handleBackToCities} className="p-0 h-6 w-6">
+                  <ChevronLeft className="h-4 w-4" />
+                </Button>
+              )}
+              <DialogTitle className="flex items-center gap-2">
+                <MapPin className="h-5 w-5 text-primary" />
+                {getTitle()}
+              </DialogTitle>
+            </div>
             <Button variant="ghost" size="sm" onClick={onClose}>
               <X className="h-4 w-4" />
             </Button>
           </div>
           <DialogDescription>
-            Choose your delivery area to see available products and pricing
+            {getDescription()}
           </DialogDescription>
         </DialogHeader>
 
@@ -236,20 +428,31 @@ export function LocationModal({ isOpen, onClose, onLocationSelect }: LocationMod
           ) : (
             <>
               <div className="space-y-2">
-                {locations.map((location) => (
+                {getCurrentLocations().map((location) => (
                   <Button
                     key={location.id}
                     variant={selectedLocation === location.slug ? "default" : "outline"}
                     className={`w-full justify-start ${
                       !location.clickable ? "opacity-50 cursor-not-allowed" : "hover:bg-primary hover:text-primary-foreground"
                     }`}
-                    onClick={() => location.clickable && handleLocationSelect(location.slug)}
+                    onClick={() => currentView === 'cities' 
+                      ? handleCitySelect(location)
+                      : handleLagosLocationSelect(location)
+                    }
                     disabled={!location.clickable}
                   >
                     <MapPin className="h-4 w-4 mr-2" />
-                    {location.name}
+                    <div className="flex flex-col items-start">
+                      <span>{location.name}</span>
+                      <span className="text-xs opacity-70 mt-0.5">
+                        {location.description}
+                      </span>
+                    </div>
                     {location.coming_soon && (
                       <span className="ml-auto text-xs text-muted-foreground">Coming Soon</span>
+                    )}
+                    {location.has_sub_locations && location.clickable && (
+                      <span className="ml-auto text-xs text-muted-foreground">Select Area</span>
                     )}
                   </Button>
                 ))}

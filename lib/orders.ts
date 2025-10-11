@@ -88,6 +88,13 @@ interface CalculateTotalsResponse {
   discount_amount: number
   vat_amount: number
   grand_total: number
+   success: boolean;
+  error?: string;
+  user_message?: string;
+  violation?: boolean;
+  has_subscription?: boolean;
+  subscription_location?: string;
+  requested_location?: string;
   order_items: any[]
   uses_subscription: boolean
   available_slots: number

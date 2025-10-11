@@ -1,5 +1,3 @@
-
-
 import { auth } from "./auth"
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL
@@ -11,7 +9,6 @@ interface ApiResponse<T = any> {
   message?: string
   metadata?: any
 }
-
 
 interface PackagePricing {
   pricing_id: string
@@ -87,8 +84,83 @@ class SubscriptionAPI {
     
     return {
       'Content-Type': 'application/json',
+      'Accept': 'application/json',
       ...(token && { 'Authorization': `Bearer ${token}` })
     }
+  }
+
+  /**
+   * Enhanced fetch wrapper to handle CORS and ngrok issues
+   */
+  private async enhancedFetch(url: string, options: RequestInit = {}): Promise<Response> {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 30000); // 30 second timeout
+
+    // Remove credentials for CORS compatibility and only use minimal headers
+    const fetchOptions: RequestInit = {
+      ...options,
+      signal: controller.signal,
+      mode: 'cors', // Keep as cors but don't use credentials
+      credentials: 'same-origin', // Change from 'include' to avoid the wildcard issue
+      headers: {
+        ...this.getHeaders(),
+        ...options.headers,
+      }
+    };
+
+    // For ngrok URLs, use a more compatible approach
+    if (this.isNgrokUrl(url)) {
+      // Use only the essential ngrok header, remove others that cause preflight issues
+      fetchOptions.headers = {
+        ...fetchOptions.headers,
+        'ngrok-skip-browser-warning': 'true',
+        // Remove problematic headers that require preflight
+      };
+      
+      // For simple GET requests, we can try to avoid preflight
+      if (options.method === 'GET' || !options.method) {
+        // Keep headers minimal to avoid preflight
+        fetchOptions.headers = {
+          'Accept': 'application/json',
+          'ngrok-skip-browser-warning': 'true',
+          ...(this.getHeaders().Authorization && { 
+            'Authorization': this.getHeaders().Authorization 
+          })
+        };
+      }
+    }
+
+    try {
+      console.log(`[SubscriptionAPI] Making request to: ${url}`);
+      const response = await fetch(url, fetchOptions);
+      clearTimeout(timeoutId);
+
+      // Handle CORS errors
+      if (response.type === 'opaque' || response.status === 0) {
+        throw new Error('CORS policy blocked the request');
+      }
+
+      return response;
+    } catch (error) {
+      clearTimeout(timeoutId);
+      
+      if (error instanceof Error) {
+        if (error.name === 'AbortError') {
+          throw new Error('Request timeout - please check your connection');
+        } else if (error.message.includes('CORS') || error.message.includes('Failed to fetch')) {
+          throw new Error('Connection blocked by browser security. Please try again or contact support.');
+        }
+      }
+      
+      throw error;
+    }
+  }
+
+  /**
+   * Check if URL is ngrok and apply specific fixes
+   */
+  private isNgrokUrl(url: string): boolean {
+    return url.includes('ngrok') || url.includes('ngrok-free.app');
   }
 
   /**
@@ -97,10 +169,15 @@ class SubscriptionAPI {
   async getPackages(): Promise<ApiResponse<SubscriptionPackage[]>> {
     try {
       console.log('[SubscriptionAPI] Fetching packages...')
-      const response = await fetch(`${API_BASE_URL}/subscriptions/packages`, {
+      
+      const url = `${API_BASE_URL}/subscriptions/packages`;
+      
+      // Use minimal approach for GET requests to avoid preflight
+      const fetchOptions: RequestInit = {
         method: 'GET',
-        headers: this.getHeaders(),
-      })
+      };
+
+      const response = await this.enhancedFetch(url, fetchOptions);
 
       if (!response.ok) {
         console.error('[SubscriptionAPI] Packages fetch failed:', response.status, response.statusText)
@@ -112,9 +189,15 @@ class SubscriptionAPI {
       return data
     } catch (error) {
       console.error('[SubscriptionAPI] Get packages error:', error)
-      return {
-        success: false,
-        error: 'Failed to fetch subscription packages'
+      
+      // Try alternative approach without custom headers
+      try {
+        return await this.trySimpleRequest('packages');
+      } catch (fallbackError) {
+        return {
+          success: false,
+          error: this.getUserFriendlyError(error)
+        }
       }
     }
   }
@@ -135,10 +218,13 @@ class SubscriptionAPI {
       }
 
       console.log('[SubscriptionAPI] Fetching user subscription...')
-      const response = await fetch(`${API_BASE_URL}/subscriptions/my-subscription`, {
+      const url = `${API_BASE_URL}/subscriptions/my-subscription`;
+      
+      const fetchOptions: RequestInit = {
         method: 'GET',
-        headers: this.getHeaders(),
-      })
+      };
+
+      const response = await this.enhancedFetch(url, fetchOptions);
 
       if (!response.ok) {
         console.error('[SubscriptionAPI] Subscription fetch failed:', response.status, response.statusText)
@@ -151,6 +237,7 @@ class SubscriptionAPI {
             error: 'Authentication expired. Please login again.'
           }
         }
+        
         throw new Error(`HTTP error! status: ${response.status}`)
       }
 
@@ -159,9 +246,14 @@ class SubscriptionAPI {
       return data
     } catch (error) {
       console.error('[SubscriptionAPI] Get user subscription error:', error)
-      return {
-        success: false,
-        error: 'Failed to fetch subscription'
+      
+      try {
+        return await this.trySimpleRequest('my-subscription');
+      } catch (fallbackError) {
+        return {
+          success: false,
+          error: this.getUserFriendlyError(error)
+        }
       }
     }
   }
@@ -182,11 +274,14 @@ class SubscriptionAPI {
       }
 
       console.log('[SubscriptionAPI] Initializing payment...', data)
-      const response = await fetch(`${API_BASE_URL}/subscriptions/initialize-payment`, {
+      const url = `${API_BASE_URL}/subscriptions/initialize-payment`;
+      
+      const fetchOptions: RequestInit = {
         method: 'POST',
-        headers: this.getHeaders(),
         body: JSON.stringify(data)
-      })
+      };
+
+      const response = await this.enhancedFetch(url, fetchOptions);
 
       if (!response.ok) {
         console.error('[SubscriptionAPI] Payment initialization failed:', response.status, response.statusText)
@@ -198,6 +293,7 @@ class SubscriptionAPI {
             error: 'Authentication expired. Please login again.'
           }
         }
+        
         throw new Error(`HTTP error! status: ${response.status}`)
       }
 
@@ -208,7 +304,7 @@ class SubscriptionAPI {
       console.error('[SubscriptionAPI] Initialize payment error:', error)
       return {
         success: false,
-        error: 'Failed to initialize payment'
+        error: this.getUserFriendlyError(error)
       }
     }
   }
@@ -228,11 +324,14 @@ class SubscriptionAPI {
       }
 
       console.log('[SubscriptionAPI] Cancelling subscription:', subscriptionId)
-      const response = await fetch(`${API_BASE_URL}/subscriptions/cancel`, {
+      const url = `${API_BASE_URL}/subscriptions/cancel`;
+      
+      const fetchOptions: RequestInit = {
         method: 'POST',
-        headers: this.getHeaders(),
         body: JSON.stringify({ subscription_id: subscriptionId })
-      })
+      };
+
+      const response = await this.enhancedFetch(url, fetchOptions);
 
       if (!response.ok) {
         if (response.status === 401) {
@@ -252,7 +351,7 @@ class SubscriptionAPI {
       console.error('[SubscriptionAPI] Cancel subscription error:', error)
       return {
         success: false,
-        error: 'Failed to cancel subscription'
+        error: this.getUserFriendlyError(error)
       }
     }
   }
@@ -272,14 +371,17 @@ class SubscriptionAPI {
       }
 
       console.log('[SubscriptionAPI] Renewing subscription:', { subscriptionId, paymentReference })
-      const response = await fetch(`${API_BASE_URL}/subscriptions/renew`, {
+      const url = `${API_BASE_URL}/subscriptions/renew`;
+      
+      const fetchOptions: RequestInit = {
         method: 'POST',
-        headers: this.getHeaders(),
         body: JSON.stringify({ 
           subscription_id: subscriptionId,
           payment_reference: paymentReference 
         })
-      })
+      };
+
+      const response = await this.enhancedFetch(url, fetchOptions);
 
       if (!response.ok) {
         if (response.status === 401) {
@@ -299,7 +401,7 @@ class SubscriptionAPI {
       console.error('[SubscriptionAPI] Renew subscription error:', error)
       return {
         success: false,
-        error: 'Failed to renew subscription'
+        error: this.getUserFriendlyError(error)
       }
     }
   }
@@ -310,11 +412,14 @@ class SubscriptionAPI {
   async verifyPayment(reference: string): Promise<ApiResponse> {
     try {
       console.log('[SubscriptionAPI] Verifying payment:', reference)
-      const response = await fetch(`${API_BASE_URL}/subscriptions/verify-payment`, {
+      const url = `${API_BASE_URL}/subscriptions/verify-payment`;
+      
+      const fetchOptions: RequestInit = {
         method: 'POST',
-        headers: this.getHeaders(),
         body: JSON.stringify({ reference })
-      })
+      };
+
+      const response = await this.enhancedFetch(url, fetchOptions);
 
       if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`)
@@ -327,9 +432,71 @@ class SubscriptionAPI {
       console.error('[SubscriptionAPI] Verify payment error:', error)
       return {
         success: false,
-        error: 'Failed to verify payment'
+        error: this.getUserFriendlyError(error)
       }
     }
+  }
+
+  /**
+   * Simple request without custom headers to avoid preflight
+   */
+  private async trySimpleRequest(endpoint: string): Promise<ApiResponse> {
+    console.log(`[SubscriptionAPI] Trying simple request for: ${endpoint}`);
+    
+    try {
+      const token = auth.getToken();
+      const url = `${API_BASE_URL}/subscriptions/${endpoint}`;
+      
+      const headers: HeadersInit = {
+        'Accept': 'application/json',
+        'ngrok-skip-browser-warning': 'true',
+      };
+      
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+
+      const response = await fetch(url, {
+        method: 'GET',
+        headers,
+        mode: 'cors',
+        credentials: 'omit', // Don't send credentials to avoid wildcard issue
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      return await response.json();
+    } catch (error) {
+      console.error(`[SubscriptionAPI] Simple request failed for ${endpoint}:`, error);
+      throw error;
+    }
+  }
+
+  /**
+   * Convert technical errors to user-friendly messages
+   */
+  private getUserFriendlyError(error: any): string {
+    const errorMessage = error?.message || 'Unknown error occurred';
+    
+    if (errorMessage.includes('CORS') || errorMessage.includes('blocked')) {
+      return 'Connection security issue. Please try refreshing the page or contact support if the problem continues.';
+    }
+    
+    if (errorMessage.includes('timeout') || errorMessage.includes('AbortError')) {
+      return 'Request timed out. Please check your internet connection and try again.';
+    }
+    
+    if (errorMessage.includes('Failed to fetch')) {
+      return 'Cannot connect to server. Please check your internet connection and try again.';
+    }
+    
+    if (errorMessage.includes('ngrok')) {
+      return 'Temporary service interruption. Please try again in a few moments.';
+    }
+    
+    return 'An unexpected error occurred. Please try again.';
   }
 }
 
