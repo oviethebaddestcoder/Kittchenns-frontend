@@ -1,8 +1,8 @@
 "use client"
 
-import type React from "react"
-import { useState } from "react"
+import { useState, useEffect, useCallback } from "react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -11,10 +11,8 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { ToastContainer } from "@/components/ui/toast"
 import { useToast } from "@/hooks/use-toast"
 import { auth } from "@/lib/auth"
-import { useRouter } from "next/navigation"
 import { GoogleSignInButton } from "@/app/auth/google"
 import { PasswordInput } from "@/components/password-toggle"
-
 
 interface SignInFormData {
   email: string
@@ -27,22 +25,36 @@ interface FormErrors {
   password?: string
 }
 
-function validateSignInForm(data: SignInFormData): FormErrors {
+// Memoized validation
+const validateSignInForm = (data: SignInFormData): FormErrors => {
   const errors: FormErrors = {}
 
   if (!data.email) {
     errors.email = "Email is required"
   } else if (!/\S+@\S+\.\S+/.test(data.email)) {
-    errors.email = "Email is invalid"
+    errors.email = "Please enter a valid email address"
   }
 
   if (!data.password) {
     errors.password = "Password is required"
-  } else if (data.password.length < 6) {
-    errors.password = "Password must be at least 6 characters"
   }
 
   return errors
+}
+
+// Memoized network error detection
+const isNetworkError = (error: unknown): boolean => {
+  if (typeof window === 'undefined') return false
+  
+  return (
+    (error instanceof TypeError) || 
+    (error instanceof Error && (
+      error.message?.includes('fetch') ||
+      error.message?.includes('network') ||
+      error.message?.includes('internet')
+    )) ||
+    !navigator.onLine
+  )
 }
 
 export default function SignInPage() {
@@ -53,18 +65,27 @@ export default function SignInPage() {
   })
   const [errors, setErrors] = useState<FormErrors>({})
   const [isLoading, setIsLoading] = useState(false)
+  const [retryCount, setRetryCount] = useState(0)
   const { toasts, addToast, removeToast } = useToast()
   const router = useRouter()
 
-  const handleInputChange = (field: keyof SignInFormData, value: string | boolean) => {
+  // Memoized input handler
+  const handleInputChange = useCallback((field: keyof SignInFormData, value: string | boolean) => {
     setFormData((prev) => ({ ...prev, [field]: value }))
-    // Clear error when user starts typing
     if (errors[field as keyof FormErrors]) {
-      setErrors((prev) => ({ ...prev, [field]: "" }))
+      setErrors((prev) => ({ ...prev, [field]: undefined }))
     }
-  }
+  }, [errors])
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  // Memoized link click handler
+  const handleLinkClick = useCallback((e: React.MouseEvent) => {
+    if (isLoading) {
+      e.preventDefault()
+    }
+  }, [isLoading])
+
+  // Memoized form submission
+  const handleSubmit = useCallback(async (e: React.FormEvent) => {
     e.preventDefault()
 
     const validationErrors = validateSignInForm(formData)
@@ -77,86 +98,127 @@ export default function SignInPage() {
 
     try {
       const { rememberMe, ...submitData } = formData
+      const apiUrl = process.env.NEXT_PUBLIC_API_BASE_URL
 
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL}/auth/login`, {
+      if (!apiUrl) {
+        throw new Error("Service temporarily unavailable. Please try again later.")
+      }
+
+      // Simple fetch with timeout using Promise.race
+      const controller = new AbortController()
+      const timeoutId = setTimeout(() => controller.abort(), 15000)
+
+      const response = await fetch(`${apiUrl}/auth/login`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { 
+          "Content-Type": "application/json",
+        },
         body: JSON.stringify(submitData),
+        signal: controller.signal
       })
+
+      clearTimeout(timeoutId)
+
+      if (!response.ok) {
+        if (response.status === 0 || response.status >= 500) {
+          throw new Error("Service temporarily unavailable. Please try again.")
+        }
+        
+        const errorData = await response.json().catch(() => ({}))
+        throw new Error(errorData?.message || `Error: ${response.status}`)
+      }
 
       const responseData = await response.json()
 
-      if (response.ok && responseData.success) {
-      
+      if (responseData.success && responseData.data?.token) {
+        auth.setToken(responseData.data.token)
 
-        // Store the token from the response
-        if (responseData.data?.token) {
-          auth.setToken(responseData.data.token)
-          
-        } else {
-          console.error("[v0] No token in response:", responseData)
-        }
-
-        // Handle successful sign-in
         addToast({
           type: "success",
           title: "Welcome back!",
-          description: responseData.message || "You have been signed in successfully.",
+          description: responseData.message || "Signed in successfully.",
         })
 
-        // Role-based routing
-        setTimeout(() => {
-          if (responseData.data?.user?.role === "admin") {
-            router.push("/admin")
-          } else {
-            router.push("/dashboard")
-          }
-        }, 1000)
+        setRetryCount(0)
+
+        // Use push directly instead of setTimeout
+        if (responseData.data?.user?.role === "admin") {
+          router.push("/admin")
+        } else {
+          router.push("/dashboard")
+        }
       } else {
-        // Check if error is due to unverified email
-        if (response.status === 403 && responseData.data?.requiresVerification) {
+        if (responseData.data?.requiresVerification) {
           addToast({
             type: "error",
             title: "Email Not Verified",
             description: responseData.message || "Please verify your email before logging in.",
           })
-          
-          // Redirect to verify page after 2 seconds
-          setTimeout(() => {
-            router.push("/auth/verify")
-          }, 2000)
+          router.push("/auth/verify")
         } else {
-          addToast({
-            type: "error",
-            title: "Sign in failed",
-            description: responseData?.message || "Something went wrong",
-          })
+          throw new Error(responseData?.message || "Invalid email or password")
         }
       }
-    } catch (error) {
-    
+    } catch (error: unknown) {
+      console.error("Sign in error:", error)
+      
+      let errorMessage = "Invalid email or password. Please try again."
+      let showRetry = false
+
+      if (isNetworkError(error)) {
+        errorMessage = "Network issue. Please check your connection and try again."
+        showRetry = true
+      } else if (error instanceof Error) {
+        if (error.name === 'AbortError') {
+          errorMessage = "Request timed out. Please try again."
+          showRetry = true
+        } else {
+          errorMessage = error.message
+        }
+      }
+
       addToast({
         type: "error",
         title: "Sign in failed",
-        description: "Invalid email or password. Please try again.",
+        description: errorMessage,
       })
+
+      if (showRetry && retryCount < 2) {
+        const newRetryCount = retryCount + 1
+        setRetryCount(newRetryCount)
+        setTimeout(() => handleSubmit(e), 2000)
+      } else if (retryCount >= 2) {
+        setRetryCount(0)
+      }
     } finally {
       setIsLoading(false)
     }
-  }
+  }, [formData, retryCount, addToast, router])
+
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      setErrors({})
+      setRetryCount(0)
+    }
+  }, [])
 
   return (
     <div className="min-h-screen flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
       <div className="w-full max-w-md space-y-8">
         <div className="text-center">
           <h2 className="text-3xl font-bold tracking-tight text-foreground">Welcome back</h2>
-          <p className="mt-2 text-sm text-muted-foreground">Sign in to your Quick Market account</p>
+          <p className="mt-2 text-sm text-muted-foreground">
+            {retryCount > 0 ? `Attempt ${retryCount + 1} of 3` : "Sign in to your account"}
+          </p>
         </div>
 
         <Card>
           <CardHeader>
             <CardTitle>Sign In</CardTitle>
-            <CardDescription>Enter your email and password to access your account</CardDescription>
+            <CardDescription>
+              {isLoading ? "Signing you in..." : "Enter your credentials"}
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-4">
@@ -168,12 +230,11 @@ export default function SignInPage() {
                   value={formData.email}
                   onChange={(e) => handleInputChange("email", e.target.value)}
                   className={errors.email ? "border-destructive" : ""}
-                  aria-describedby={errors.email ? "email-error" : undefined}
+                  disabled={isLoading}
+                  placeholder="Enter your email"
                 />
                 {errors.email && (
-                  <p id="email-error" className="text-sm text-destructive">
-                    {errors.email}
-                  </p>
+                  <p className="text-sm text-destructive">{errors.email}</p>
                 )}
               </div>
 
@@ -184,13 +245,11 @@ export default function SignInPage() {
                   value={formData.password}
                   onChange={(e) => handleInputChange("password", e.target.value)}
                   className={errors.password ? "border-destructive" : ""}
-                  aria-describedby={errors.password ? "password-error" : undefined}
                   disabled={isLoading}
+                  placeholder="Enter your password"
                 />
                 {errors.password && (
-                  <p id="password-error" className="text-sm text-destructive">
-                    {errors.password}
-                  </p>
+                  <p className="text-sm text-destructive">{errors.password}</p>
                 )}
               </div>
 
@@ -200,21 +259,32 @@ export default function SignInPage() {
                     id="rememberMe"
                     checked={formData.rememberMe}
                     onCheckedChange={(checked) => handleInputChange("rememberMe", checked as boolean)}
+                    disabled={isLoading}
                   />
                   <Label htmlFor="rememberMe" className="text-sm">
                     Remember me
                   </Label>
                 </div>
-                <Link href="/auth/forgot-password" className="text-sm text-primary hover:underline">
+                <Link 
+                  href="/auth/forgot-password" 
+                  className="text-sm text-primary hover:underline"
+                  onClick={handleLinkClick}
+                >
                   Forgot password?
                 </Link>
               </div>
 
               <Button type="submit" className="w-full" disabled={isLoading}>
-                {isLoading ? "Signing in..." : "Sign in"}
+                {isLoading ? (
+                  <>
+                    <span className="animate-spin mr-2">⟳</span>
+                    {retryCount > 0 ? `Retrying...` : "Signing in..."}
+                  </>
+                ) : (
+                  "Sign in"
+                )}
               </Button>
 
-              {/* Divider */}
               <div className="relative my-6">
                 <div className="absolute inset-0 flex items-center">
                   <span className="w-full border-t" />
@@ -226,14 +296,17 @@ export default function SignInPage() {
                 </div>
               </div>
 
-              {/* Google Sign In Button */}
-              <GoogleSignInButton mode="signin" />
+              <GoogleSignInButton mode="signin" disabled={isLoading} />
             </form>
 
             <div className="mt-6 text-center">
               <p className="text-sm text-muted-foreground">
-                Don't have an account?{" "}
-                <Link href="/auth/signup" className="text-primary hover:underline">
+                Don&apos;t have an account?{" "}
+                <Link 
+                  href="/auth/signup" 
+                  className="text-primary hover:underline"
+                  onClick={handleLinkClick}
+                >
                   Sign up
                 </Link>
               </p>
