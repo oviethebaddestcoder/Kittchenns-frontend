@@ -39,6 +39,13 @@ interface OrderItem {
   grinding_fee: number;
   product_name: string;
   needs_grinding: boolean;
+  option_name: string;
+  is_heavy: boolean;
+  product_id: string;
+  category_type: string;
+  purchase_option_id: string | null;
+  substitution_notes: string | null;
+  substituted_product_id: string | null;
 }
 
 interface User {
@@ -454,52 +461,81 @@ export default function OrderDetailPage() {
                 )}
               </CardContent>
             </Card>
-
-            {/* Order Items */}
-            <Card>
-              <CardContent className="p-4 sm:p-6">
-                <h3 className="text-base sm:text-lg font-semibold mb-3 sm:mb-4 flex items-center gap-2">
-                  <ShoppingCart className="h-4 w-4 sm:h-5 sm:w-5" />
-                  Order Items
-                </h3>
-                <div className="space-y-3 sm:space-y-4">
-                  {order.order_items.map((item) => (
-                    <div key={item.id} className="flex flex-col sm:flex-row sm:items-center sm:justify-between py-3 border-b border-gray-200 last:border-b-0 gap-3">
-                      <div className="flex-1">
-                        <div className="flex items-start gap-2 sm:gap-3">
-                          <div className="bg-gray-100 rounded-lg p-2 flex-shrink-0">
-                            <Package className="h-5 w-5 sm:h-6 sm:w-6 text-gray-400" />
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <h4 className="font-medium text-sm sm:text-base text-gray-900 break-words">{item.product_name}</h4>
-                            <div className="flex flex-wrap items-center gap-2 sm:gap-4 text-xs sm:text-sm text-gray-600 mt-1">
-                              <span>Qty: {item.quantity}</span>
-                              <span>Unit: {formatCurrency(item.unit_price)}</span>
-                              {item.needs_grinding && (
-                                <Badge variant="outline" className="text-orange-600 border-orange-200 text-xs">
-                                  Needs Grinding
-                                </Badge>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                      <div className="text-left sm:text-right pl-11 sm:pl-0">
-                        <div className="font-semibold text-sm sm:text-base text-gray-900">
-                          {formatCurrency(item.subtotal)}
-                        </div>
-                        {item.grinding_fee > 0 && (
-                          <div className="text-xs sm:text-sm text-gray-600">
-                            Grinding: +{formatCurrency(item.grinding_fee)}
-                          </div>
-                        )}
-                      </div>
+{/* Order Items - Enhanced Version */}
+<Card>
+  <CardContent className="p-4 sm:p-6">
+    <h3 className="text-base sm:text-lg font-semibold mb-3 sm:mb-4 flex items-center gap-2">
+      <ShoppingCart className="h-4 w-4 sm:h-5 sm:w-5" />
+      Order Items
+    </h3>
+    <div className="space-y-3 sm:space-y-4">
+      {order.order_items.map((item) => (
+        <div key={item.id} className="flex flex-col sm:flex-row sm:items-center sm:justify-between py-3 border-b border-gray-200 last:border-b-0 gap-3">
+          <div className="flex-1">
+            <div className="flex items-start gap-2 sm:gap-3">
+              <div className="bg-gray-100 rounded-lg p-2 flex-shrink-0">
+                <Package className="h-5 w-5 sm:h-6 sm:w-6 text-gray-400" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <h4 className="font-medium text-sm sm:text-base text-gray-900 break-words">
+                  {item.product_name}
+                </h4>
+                
+                {/* Enhanced Purchase Options Display */}
+                <div className="mt-2 space-y-2">
+                  {/* Parse and display option_name in a more user-friendly way */}
+                  {item.option_name && item.option_name !== "Price" && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-medium text-gray-700">Option:</span>
+                      <Badge variant="outline" className="text-xs bg-blue-50 text-blue-700 border-blue-200">
+                        {item.option_name}
+                      </Badge>
                     </div>
-                  ))}
+                  )}
+                  
+                  {/* Product details */}
+                  <div className="flex flex-wrap gap-2">
+                    <Badge variant="outline" className="text-xs bg-gray-50 text-gray-600 border-gray-200 capitalize">
+                      {item.category_type}
+                    </Badge>
+                    
+                    {item.is_heavy && (
+                      <Badge variant="outline" className="text-xs bg-orange-50 text-orange-700 border-orange-200">
+                        ⚡ Heavy Item
+                      </Badge>
+                    )}
+                    
+                    {item.needs_grinding && (
+                      <Badge variant="outline" className="text-xs bg-green-50 text-green-700 border-green-200">
+                        🔧 Needs Grinding
+                      </Badge>
+                    )}
+                  </div>
                 </div>
-              </CardContent>
-            </Card>
 
+                {/* Quantity and pricing */}
+                <div className="flex flex-wrap items-center gap-2 sm:gap-4 text-xs sm:text-sm text-gray-600 mt-2">
+                  <span className="font-medium">Qty: {item.quantity}</span>
+                  <span className="font-medium">Price: {formatCurrency(item.unit_price)} each</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="text-left sm:text-right pl-11 sm:pl-0">
+            <div className="font-semibold text-sm sm:text-base text-gray-900">
+              {formatCurrency(item.subtotal)}
+            </div>
+            {item.grinding_fee > 0 && (
+              <div className="text-xs sm:text-sm text-gray-600">
+                + {formatCurrency(item.grinding_fee)} grinding
+              </div>
+            )}
+          </div>
+        </div>
+      ))}
+    </div>
+  </CardContent>
+</Card>
             {/* Delivery Information */}
             <Card>
               <CardContent className="p-4 sm:p-6">
@@ -608,37 +644,104 @@ export default function OrderDetailPage() {
               </CardContent>
             </Card>
 
-            {/* Customer Information */}
-            <Card>
-              <CardContent className="p-4 sm:p-6">
-                <h3 className="text-base sm:text-lg font-semibold mb-3 sm:mb-4 flex items-center gap-2">
-                  <User className="h-4 w-4 sm:h-5 sm:w-5" />
-                  Customer Information
-                </h3>
-                <div className="space-y-2 sm:space-y-3">
-                  <div className="flex items-center gap-2">
-                    <User className="h-3 w-3 sm:h-4 sm:w-4 text-gray-400 flex-shrink-0" />
-                    <span className="text-sm sm:text-base text-gray-900 break-words">
-                      {order.users.first_name} {order.users.last_name}
+  {/* Customer Information */}
+<Card>
+  <CardContent className="p-4 sm:p-6">
+    <h3 className="text-base sm:text-lg font-semibold mb-3 sm:mb-4 flex items-center gap-2">
+      <User className="h-4 w-4 sm:h-5 sm:w-5" />
+      Customer Information
+    </h3>
+    <div className="space-y-2 sm:space-y-3">
+      {/* Subscription Status - Fixed Logic */}
+      <div className="flex justify-between items-center pb-2 border-b border-gray-100">
+        <div className="flex items-center gap-2">
+          <span className="text-sm sm:text-base text-gray-600">Subscription Status</span>
+        </div>
+        {order.subscription_id ? (
+          <Badge className="bg-green-100 text-green-800 border-green-200">
+            <CheckCircle className="h-3 w-3 sm:h-4 sm:w-4 mr-1" />
+            Subscribed
+          </Badge>
+        ) : (
+          <Badge variant="outline" className="text-gray-500 border-gray-300">
+            <X className="h-3 w-3 sm:h-4 sm:w-4 mr-1" />
+            Not Subscribed
+          </Badge>
+        )}
+      </div>
+
+      {/* Customer Details */}
+      <div className="flex items-center gap-2">
+        <User className="h-3 w-3 sm:h-4 sm:w-4 text-gray-400 flex-shrink-0" />
+        <span className="text-sm sm:text-base text-gray-900 break-words">
+          {order.users.first_name} {order.users.last_name}
+        </span>
+      </div>
+      <div className="flex items-center gap-2">
+        <Mail className="h-3 w-3 sm:h-4 sm:w-4 text-gray-400 flex-shrink-0" />
+        <span className="text-sm sm:text-base text-gray-900 break-all">{order.users.email}</span>
+      </div>
+      {(order.phone_number || order.users.phone) && (
+        <div className="flex items-center gap-2">
+          <Phone className="h-3 w-3 sm:h-4 sm:w-4 text-gray-400 flex-shrink-0" />
+          <span className="text-sm sm:text-base text-gray-900">{order.phone_number || order.users.phone}</span>
+        </div>
+      )}
+      <div className="flex items-center gap-2">
+        <MapPin className="h-3 w-3 sm:h-4 sm:w-4 text-gray-400 flex-shrink-0" />
+        <span className="text-sm sm:text-base text-gray-900 break-words">{order.users.location}</span>
+      </div>
+
+      {/* Subscription Details (if subscribed) */}
+      {order.subscription_id && (
+        <div className="mt-3 p-3 bg-green-50 border border-green-200 rounded-lg">
+          <div className="flex items-start gap-2">
+            <CheckCircle className="h-4 w-4 sm:h-5 sm:w-5 text-green-600 mt-0.5 flex-shrink-0" />
+            <div className="flex-1">
+              <p className="text-sm sm:text-base font-medium text-green-800">
+                Active Subscription
+              </p>
+              <div className="mt-2 space-y-1 text-xs sm:text-sm text-green-700">
+                <div className="flex justify-between">
+                  <span>Subscription ID:</span>
+                  <code className="bg-green-100 px-2 py-1 rounded break-all">
+                    {order.subscription_id}
+                  </code>
+                </div>
+                {/* Show package details if available */}
+                {order.user_subscriptions?.packages && (
+                  <div className="flex justify-between">
+                    <span>Package:</span>
+                    <span className="font-medium">
+                      {order.user_subscriptions.packages.display_name || order.user_subscriptions.packages.name}
                     </span>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <Mail className="h-3 w-3 sm:h-4 sm:w-4 text-gray-400 flex-shrink-0" />
-                    <span className="text-sm sm:text-base text-gray-900 break-all">{order.users.email}</span>
-                  </div>
-                  {(order.phone_number || order.users.phone) && (
-                    <div className="flex items-center gap-2">
-                      <Phone className="h-3 w-3 sm:h-4 sm:w-4 text-gray-400 flex-shrink-0" />
-                      <span className="text-sm sm:text-base text-gray-900">{order.phone_number || order.users.phone}</span>
-                    </div>
-                  )}
-                  <div className="flex items-center gap-2">
-                    <MapPin className="h-3 w-3 sm:h-4 sm:w-4 text-gray-400 flex-shrink-0" />
-                    <span className="text-sm sm:text-base text-gray-900 break-words">{order.users.location}</span>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* No Subscription Message */}
+      {!order.subscription_id && (
+        <div className="mt-3 p-3 bg-gray-50 border border-gray-200 rounded-lg">
+          <div className="flex items-start gap-2">
+            <X className="h-4 w-4 sm:h-5 sm:w-5 text-gray-500 mt-0.5 flex-shrink-0" />
+            <div>
+              <p className="text-sm sm:text-base font-medium text-gray-700">
+                No Active Subscription
+              </p>
+              <p className="text-xs sm:text-sm text-gray-600 mt-1">
+                This is a one-time purchase order
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  </CardContent>
+</Card>
 
             {/* Payment Information */}
             <Card>
