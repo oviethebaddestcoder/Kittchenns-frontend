@@ -397,43 +397,58 @@ export function LocationModal({ isOpen, onClose, onLocationSelect }: LocationMod
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
+      <DialogContent className="sm:max-w-md w-[95vw] max-h-[90vh] mx-4 sm:mx-auto overflow-y-auto p-4 sm:p-6">
+        {/* Header - Mobile Optimized */}
+        <DialogHeader className="space-y-3 sm:space-y-4">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 sm:gap-3">
               {currentView === 'lagos-locations' && (
-                <Button variant="ghost" size="sm" onClick={handleBackToCities} className="p-0 h-6 w-6">
-                  <ChevronLeft className="h-4 w-4" />
+                <Button 
+                  variant="ghost" 
+                  size="sm" 
+                  onClick={handleBackToCities}
+                  className="p-1 h-8 w-8 sm:h-9 sm:w-9 flex-shrink-0"
+                >
+                  <ChevronLeft className="h-4 w-4 sm:h-5 sm:w-5" />
                 </Button>
               )}
-              <DialogTitle className="flex items-center gap-2">
-                <MapPin className="h-5 w-5 text-primary" />
-                {getTitle()}
+              <DialogTitle className="flex items-center gap-2 text-lg sm:text-xl">
+                <MapPin className="h-4 w-4 sm:h-5 sm:w-5 text-primary flex-shrink-0" />
+                <span className="truncate">{getTitle()}</span>
               </DialogTitle>
             </div>
-            <Button variant="ghost" size="sm" onClick={onClose}>
-              <X className="h-4 w-4" />
+            <Button 
+              variant="ghost" 
+              size="sm" 
+              onClick={onClose}
+              className="p-1 h-8 w-8 sm:h-9 sm:w-9 flex-shrink-0"
+            >
+              <X className="h-4 w-4 sm:h-5 sm:w-5" />
             </Button>
           </div>
-          <DialogDescription>
+          <DialogDescription className="text-sm sm:text-base">
             {getDescription()}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4">
+        {/* Content - Mobile Optimized */}
+        <div className="space-y-4 sm:space-y-6">
           {isLoading ? (
-            <div className="flex justify-center py-8">
-              <Loader2 className="h-6 w-6 animate-spin" />
+            <div className="flex justify-center py-8 sm:py-12">
+              <Loader2 className="h-6 w-6 sm:h-8 sm:w-8 animate-spin" />
             </div>
           ) : (
             <>
-              <div className="space-y-2">
+              {/* Location List - Mobile Optimized */}
+              <div className="space-y-2 sm:space-y-3 max-h-[50vh] sm:max-h-[60vh] overflow-y-auto">
                 {getCurrentLocations().map((location) => (
                   <Button
                     key={location.id}
                     variant={selectedLocation === location.slug ? "default" : "outline"}
-                    className={`w-full justify-start ${
-                      !location.clickable ? "opacity-50 cursor-not-allowed" : "hover:bg-primary hover:text-primary-foreground"
+                    className={`w-full justify-start h-auto min-h-[60px] sm:min-h-[70px] px-3 sm:px-4 py-3 ${
+                      !location.clickable 
+                        ? "opacity-50 cursor-not-allowed" 
+                        : "hover:bg-primary hover:text-primary-foreground"
                     }`}
                     onClick={() => currentView === 'cities' 
                       ? handleCitySelect(location)
@@ -441,35 +456,46 @@ export function LocationModal({ isOpen, onClose, onLocationSelect }: LocationMod
                     }
                     disabled={!location.clickable}
                   >
-                    <MapPin className="h-4 w-4 mr-2" />
-                    <div className="flex flex-col items-start">
-                      <span>{location.name}</span>
-                      <span className="text-xs opacity-70 mt-0.5">
-                        {location.description}
-                      </span>
+                    <div className="flex items-start w-full gap-2 sm:gap-3">
+                      <MapPin className="h-4 w-4 sm:h-5 sm:w-5 text-current mt-0.5 flex-shrink-0" />
+                      <div className="flex flex-col items-start flex-1 min-w-0">
+                        <span className="text-sm sm:text-base font-medium text-left truncate w-full">
+                          {location.name}
+                        </span>
+                        <span className="text-xs sm:text-sm opacity-70 mt-0.5 text-left line-clamp-2">
+                          {location.description}
+                        </span>
+                      </div>
+                      <div className="flex flex-col items-end gap-1 flex-shrink-0 ml-2">
+                        {location.coming_soon && (
+                          <span className="text-xs text-muted-foreground whitespace-nowrap">
+                            Coming Soon
+                          </span>
+                        )}
+                        {location.has_sub_locations && location.clickable && (
+                          <span className="text-xs text-muted-foreground whitespace-nowrap">
+                            Select Area
+                          </span>
+                        )}
+                      </div>
                     </div>
-                    {location.coming_soon && (
-                      <span className="ml-auto text-xs text-muted-foreground">Coming Soon</span>
-                    )}
-                    {location.has_sub_locations && location.clickable && (
-                      <span className="ml-auto text-xs text-muted-foreground">Select Area</span>
-                    )}
                   </Button>
                 ))}
               </div>
 
-              <div className="flex gap-2 pt-4">
+              {/* Action Buttons - Mobile Optimized */}
+              <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 pt-4 sm:pt-6 border-t">
                 <Button
                   variant="outline"
                   onClick={handleSkip}
-                  className="flex-1"
+                  className="flex-1 h-11 sm:h-10 text-sm sm:text-base"
                 >
                   Skip for now
                 </Button>
                 <Button
                   onClick={handleSubmit}
                   disabled={!selectedLocation || isSubmitting}
-                  className="flex-1"
+                  className="flex-1 h-11 sm:h-10 text-sm sm:text-base"
                 >
                   {isSubmitting ? (
                     <>
