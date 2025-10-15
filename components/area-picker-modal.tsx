@@ -251,9 +251,9 @@ export function LocationModal({ isOpen, onClose, onLocationSelect }: LocationMod
         parent_city: 'lagos'
       },
       {
-        id: 'lekki-phase-one',
+        id: 'lekki_1',
         name: 'Lekki Phase One',
-        slug: 'lekki-phase-one',
+        slug: 'lekki_2',
         description: 'Fresh groceries delivered to Lekki Phase One',
         is_active: true,
         clickable: true,
@@ -263,9 +263,9 @@ export function LocationModal({ isOpen, onClose, onLocationSelect }: LocationMod
         parent_city: 'lagos'
       },
       {
-        id: 'lekki-phase-two',
+        id: 'lekki_2',
         name: 'Lekki Phase Two',
-        slug: 'lekki-phase-two',
+        slug: 'lekki_2',
         description: 'Fresh groceries delivered to Lekki Phase Two',
         is_active: true,
         clickable: true,
